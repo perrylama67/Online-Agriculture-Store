@@ -1,5 +1,7 @@
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { API_BASE_URL } from "../api.js";
+import ProfileAvatar from "../components/ProfileAvatar.jsx";
 
 function Register() {
   const [formData, setFormData] = useState({
@@ -19,6 +21,17 @@ function Register() {
   const [success, setSuccess] = useState("");
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [profilePicture, setProfilePicture] = useState(null);
+  const [profilePicturePreview, setProfilePicturePreview] = useState("");
+  const [registeredProfilePicture, setRegisteredProfilePicture] = useState(null);
+  const profilePictureInput = useRef(null);
+
+  useEffect(() => {
+    if (profilePicturePreview) {
+      return () => URL.revokeObjectURL(profilePicturePreview);
+    }
+    return undefined;
+  }, [profilePicturePreview]);
 
   // Handle input changes
   const handleChange = (e) => {
@@ -36,6 +49,50 @@ function Register() {
 
     setSuccess("");
     setServerError("");
+  };
+
+  const handleProfilePictureChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    const supportedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!supportedTypes.includes(file.type)) {
+      setProfilePicture(null);
+      setProfilePicturePreview("");
+      setErrors((previous) => ({
+        ...previous,
+        profilePicture: "Choose a JPG, PNG, or WEBP image.",
+      }));
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setProfilePicture(null);
+      setProfilePicturePreview("");
+      setErrors((previous) => ({
+        ...previous,
+        profilePicture: "Image must be 2 MB or smaller.",
+      }));
+      event.target.value = "";
+      return;
+    }
+
+    setProfilePicture(file);
+    setProfilePicturePreview(URL.createObjectURL(file));
+    setErrors((previous) => ({ ...previous, profilePicture: "" }));
+    setServerError("");
+  };
+
+  const removeProfilePicture = () => {
+    setProfilePicture(null);
+    setProfilePicturePreview("");
+    setErrors((previous) => ({ ...previous, profilePicture: "" }));
+    if (profilePictureInput.current) {
+      profilePictureInput.current.value = "";
+    }
   };
 
   // Validate form fields
@@ -110,7 +167,6 @@ function Register() {
       newErrors.gender = "Please select your gender";
     }
 
-    // Role validation
     if (!formData.role) {
       newErrors.role = "Please select your role";
     }
@@ -120,39 +176,15 @@ function Register() {
       newErrors.terms = "You must accept the terms and conditions";
     }
 
+    if (errors.profilePicture) {
+      newErrors.profilePicture = errors.profilePicture;
+    }
+
     return newErrors;
   };
 
   // Submit registration form to backend
   const handleSubmit = async (e) => {
-
-
-
-    const response = await fetch(
-    "http://localhost:5000/api/register",
-    {
-        method: "POST",
-
-        headers: {
-            "Content-Type": "application/json",
-        },
-
-        body: JSON.stringify({
-            name: formData.name.trim(),
-            email: formData.email.trim().toLowerCase(),
-            phone: formData.phone.replace(/[\s-]/g, ""),
-            address: formData.address.trim(),
-            age: Number(formData.age),
-            password: formData.password,
-            confirmPassword: formData.confirmPassword,
-            gender: formData.gender,
-            role: formData.role,
-            terms: formData.terms,
-        }),
-    }
-); 
-
-
     e.preventDefault();
 
     setSuccess("");
@@ -169,27 +201,25 @@ function Register() {
     try {
       setLoading(true);
 
-      const response = await fetch(
-        "http://localhost:5000/api/register",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name: formData.name.trim(),
-            email: formData.email.trim().toLowerCase(),
-            phone: formData.phone.replace(/[\s-]/g, ""),
-            address: formData.address.trim(),
-            age: Number(formData.age),
-            password: formData.password,
-            confirmPassword: formData.confirmPassword,
-            gender: formData.gender,
-            role: formData.role,
-            terms: formData.terms,
-          }),
-        }
-      );
+      const requestBody = new FormData();
+      requestBody.append("name", formData.name.trim());
+      requestBody.append("email", formData.email.trim().toLowerCase());
+      requestBody.append("phone", formData.phone.replace(/[\s-]/g, ""));
+      requestBody.append("address", formData.address.trim());
+      requestBody.append("age", String(Number(formData.age)));
+      requestBody.append("password", formData.password);
+      requestBody.append("confirmPassword", formData.confirmPassword);
+      requestBody.append("gender", formData.gender);
+      requestBody.append("role", formData.role);
+      requestBody.append("terms", String(formData.terms));
+      if (profilePicture) {
+        requestBody.append("profilePicture", profilePicture);
+      }
+
+      const response = await fetch(`${API_BASE_URL}/api/register`, {
+        method: "POST",
+        body: requestBody,
+      });
 
       const data = await response.json().catch(() => ({}));
 
@@ -204,6 +234,7 @@ function Register() {
       setSuccess(
         data.message || "Your account has been created successfully!"
       );
+      setRegisteredProfilePicture(data.profile_picture || null);
 
       // Clear form after successful registration
       setFormData({
@@ -218,6 +249,11 @@ function Register() {
         role: "",
         terms: false,
       });
+      setProfilePicture(null);
+      setProfilePicturePreview("");
+      if (profilePictureInput.current) {
+        profilePictureInput.current.value = "";
+      }
 
       setErrors({});
     } catch (error) {
@@ -251,9 +287,54 @@ function Register() {
           <p className="mt-2 text-gray-500">
             Join our Online Agriculture Store
           </p>
+          <p className="mt-2 text-sm text-gray-500">
+            Choose whether you are registering as a Customer or Farmer.
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
+
+          {/* Profile Picture */}
+          <div className="mb-7 rounded-2xl border border-green-100 bg-green-50 p-5 sm:flex sm:items-center sm:gap-6">
+            <ProfileAvatar
+              src={profilePicturePreview}
+              alt="Profile picture preview"
+              className="mx-auto h-24 w-24 border-4 border-white shadow sm:mx-0"
+            />
+            <div className="mt-4 min-w-0 flex-1 text-center sm:mt-0 sm:text-left">
+              <p className="font-semibold text-green-900">Profile Picture</p>
+              <p className="mt-1 text-sm text-gray-600">
+                Optional. JPG, PNG, or WEBP, up to 2 MB.
+              </p>
+              <div className="mt-3 flex flex-wrap justify-center gap-3 sm:justify-start">
+                <label className="cursor-pointer rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-800">
+                  {profilePicture ? "Change image" : "Choose image"}
+                  <input
+                    ref={profilePictureInput}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleProfilePictureChange}
+                    className="sr-only"
+                    aria-label="Choose a profile picture"
+                  />
+                </label>
+                {(profilePicture || errors.profilePicture) && (
+                  <button
+                    type="button"
+                    onClick={removeProfilePicture}
+                    className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+                  >
+                    {profilePicture ? "Remove" : "Clear error"}
+                  </button>
+                )}
+              </div>
+              {errors.profilePicture && (
+                <p role="alert" className={`${errorStyle} text-left`}>
+                  {errors.profilePicture}
+                </p>
+              )}
+            </div>
+          </div>
 
           {/* Name */}
           <div className="mb-5">
@@ -407,8 +488,7 @@ function Register() {
             )}
 
             <p className="mt-2 text-sm text-gray-500">
-              Choose Farmer if you want to sell agricultural
-              products, or Customer if you want to purchase them.
+              Choose Farmer to sell agricultural products, or Customer to purchase them.
             </p>
           </div>
 
@@ -483,8 +563,13 @@ function Register() {
 
           {/* Success Message */}
           {success && (
-            <div className="mb-5 rounded-lg border border-green-300 bg-green-100 p-4 text-center text-green-800">
-              {success}
+            <div className="mb-5 flex items-center justify-center gap-4 rounded-lg border border-green-300 bg-green-100 p-4 text-green-800">
+              <ProfileAvatar
+                src={registeredProfilePicture}
+                alt="Registered profile picture"
+                className="h-14 w-14 border-2 border-white shadow"
+              />
+              <p>{success}</p>
             </div>
           )}
 

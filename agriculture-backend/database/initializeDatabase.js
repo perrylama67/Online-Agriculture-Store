@@ -1,0 +1,180 @@
+import bcrypt from "bcryptjs";
+import db, { connectDatabase } from "../config/db.js";
+import createUsersTable from "../Tables/UserTable.js";
+import createProductsTable from "../Tables/products.js";
+import createCartsTable from "../Tables/carts.js";
+import createCartItemsTable from "../Tables/cartItems.js";
+import createOrdersTable from "../Tables/orders.js";
+import createOrderItemsTable from "../Tables/orderItems.js";
+import createPaymentsTable from "../Tables/payments.js";
+import createReviewsTable from "../Tables/reviews.js";
+import createNotificationsTable from "../Tables/notifications.js";
+import createDeliveriesTable from "../Tables/deliveries.js";
+import createProfileUpdateRequestsTable from "../Tables/ProfileUpdateRequestTable.js";
+import createContactMessagesTable from "../Tables/contactMessages.js";
+
+const tables = [
+    createUsersTable,
+    createProductsTable,
+    createCartsTable,
+    createCartItemsTable,
+    createOrdersTable,
+    createOrderItemsTable,
+    createPaymentsTable,
+    createReviewsTable,
+    createNotificationsTable,
+    createDeliveriesTable,
+    createProfileUpdateRequestsTable,
+    createContactMessagesTable
+];
+
+function createTable(createTableFn) {
+    return new Promise((resolve, reject) => {
+        createTableFn((error) => {
+            if (error) {
+                reject(error);
+                return;
+            }
+
+            resolve();
+        });
+    });
+}
+
+async function ensureRoleColumn() {
+    const [columns] = await db.promise().query("SHOW COLUMNS FROM users LIKE 'role'");
+
+    if (columns.length === 0) {
+        await db.promise().query(
+            "ALTER TABLE users ADD COLUMN role VARCHAR(20) NULL DEFAULT 'user'"
+        );
+    } else {
+        await db.promise().query(
+            "ALTER TABLE users MODIFY COLUMN role VARCHAR(20) NULL"
+        );
+    }
+
+    await db.promise().query(
+        "UPDATE users SET role = 'user' WHERE role IS NULL OR role = ''"
+    );
+    await db.promise().query(
+        "ALTER TABLE users MODIFY COLUMN role VARCHAR(20) NOT NULL DEFAULT 'user'"
+    );
+}
+
+async function ensureProfilePictureColumn() {
+    const [columns] = await db.promise().query(
+        "SHOW COLUMNS FROM users LIKE 'profile_picture'"
+    );
+
+    if (columns.length === 0) {
+        await db.promise().query(
+            "ALTER TABLE users ADD COLUMN profile_picture VARCHAR(255) NULL"
+        );
+    }
+}
+
+async function ensureProductApprovalSchema() {
+    const columns = [
+        ["approval_status", "ENUM('Pending', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending'"],
+        ["approval_reason", "TEXT NULL"],
+        ["approval_reviewed_at", "TIMESTAMP NULL"],
+        ["approval_reviewed_by", "INT NULL"]
+    ];
+
+    for (const [name, definition] of columns) {
+        const [existing] = await db.promise().execute(
+            `SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'products'
+               AND COLUMN_NAME = ?`,
+            [name]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(`ALTER TABLE products ADD COLUMN ${name} ${definition}`);
+        }
+    }
+
+    const [indexes] = await db.promise().query(
+        "SHOW INDEX FROM products WHERE Key_name = 'idx_products_approval_stock'"
+    );
+    if (indexes.length === 0) {
+        await db.promise().query(
+            "ALTER TABLE products ADD INDEX idx_products_approval_stock (approval_status, stockStatus)"
+        );
+    }
+
+    const [reviewerForeignKey] = await db.promise().execute(
+        `SELECT CONSTRAINT_NAME
+         FROM information_schema.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'products'
+           AND CONSTRAINT_NAME = 'fk_products_approval_reviewer'
+           AND REFERENCED_TABLE_NAME = 'users'`
+    );
+    if (reviewerForeignKey.length === 0) {
+        await db.promise().query(
+            `ALTER TABLE products
+             ADD CONSTRAINT fk_products_approval_reviewer
+             FOREIGN KEY (approval_reviewed_by) REFERENCES users(id)
+             ON DELETE SET NULL`
+        );
+    }
+}
+
+async function ensureAdminAccount() {
+    const adminEmail = (process.env.ADMIN_EMAIL || "admin@gmail.com").trim().toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD || "Admin@123";
+
+    if (process.env.NODE_ENV === "production" &&
+        (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD)) {
+        throw new Error("ADMIN_EMAIL and ADMIN_PASSWORD must be configured in production.");
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || adminPassword.length < 8) {
+        throw new Error("The configured admin email or password is invalid.");
+    }
+
+    const [existingAdmins] = await db.promise().query(
+        "SELECT id FROM users WHERE UPPER(role) = 'ADMIN' LIMIT 1"
+    );
+    if (existingAdmins.length > 0) {
+        return;
+    }
+
+    const [existingAccount] = await db.promise().execute(
+        "SELECT id FROM users WHERE email = ?",
+        [adminEmail]
+    );
+
+    if (existingAccount.length > 0) {
+        throw new Error(
+            `Cannot seed admin: ${adminEmail} already belongs to a non-admin account.`
+        );
+    }
+
+    const passwordHash = await bcrypt.hash(adminPassword, 10);
+    await db.promise().execute(
+        `INSERT INTO users
+            (name, email, phone, address, age, password, gender, role)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'admin')`,
+        ["Administrator", adminEmail, "0000000000", "Local administrator", 18, passwordHash, "Other"]
+    );
+
+    console.log(`Administrator account ensured for ${adminEmail}.`);
+}
+
+export async function initializeDatabase() {
+    await connectDatabase();
+
+    for (const createTableFn of tables) {
+        await createTable(createTableFn);
+    }
+
+    await ensureRoleColumn();
+    await ensureProfilePictureColumn();
+    await ensureProductApprovalSchema();
+    await ensureAdminAccount();
+    console.log("Database initialization complete.");
+}

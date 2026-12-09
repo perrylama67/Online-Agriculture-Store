@@ -2,11 +2,19 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import db from "./config/db.js";
+import {
+    parseProfilePicture,
+    removeProfilePicture,
+    saveProfilePicture
+} from "./middleware/profilePictureUpload.js";
 
 const router = express.Router();
 
-router.post("/register", async (req, res) => {
+router.post("/register", parseProfilePicture, async (req, res) => {
+    let profilePicturePath = null;
+
     try {
+        const requestBody = req.body || {};
         const {
             name,
             email,
@@ -18,41 +26,37 @@ router.post("/register", async (req, res) => {
             gender,
             role,
             terms
-        } = req.body;
+        } = requestBody;
 
-        // 1. Check required fields
         if (
-            !name || !email || !phone || !address ||
-            !age || !password || !confirmPassword ||
-            !gender || !role
+                typeof name !== "string" || typeof email !== "string" ||
+                typeof phone !== "string" || typeof address !== "string" ||
+                typeof password !== "string" || typeof confirmPassword !== "string" ||
+                typeof gender !== "string" || typeof role !== "string" || !age
         ) {
             return res.status(400).json({
                 message: "Please fill all required fields."
             });
         }
 
-        // 2. Check terms and conditions
-        if (!terms) {
+        if (![true, "true", "on", 1, "1"].includes(terms)) {
             return res.status(400).json({
                 message: "Please accept the terms and conditions."
             });
         }
 
-        // 3. Check password
         if (password !== confirmPassword) {
             return res.status(400).json({
                 message: "Passwords do not match."
             });
         }
 
-        // 4. Validate role
-        if (!["FARMER", "CUSTOMER"].includes(role)) {
+            if (password.length < 8) {
             return res.status(400).json({
-                message: "Invalid user role."
+                    message: "Password must be at least 8 characters."
             });
         }
 
-        // 5. Prepare user information
         const cleanName = name.trim();
         const cleanEmail = email.trim().toLowerCase();
         const cleanPhone = phone.trim();
@@ -60,7 +64,9 @@ router.post("/register", async (req, res) => {
 
         if (
             !cleanName || !cleanEmail || !cleanPhone ||
-            !cleanAddress || !Number.isInteger(Number(age)) ||
+                !/^(?:\+977)?9\d{9}$/.test(cleanPhone) ||
+                !cleanAddress || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+                !Number.isInteger(Number(age)) ||
             Number(age) < 13 || Number(age) > 120
         ) {
             return res.status(400).json({
@@ -68,7 +74,19 @@ router.post("/register", async (req, res) => {
             });
         }
 
-        // 6. Check duplicate email
+            if (!["Male", "Female", "Other"].includes(gender)) {
+                return res.status(400).json({
+                    message: "Please select a valid gender."
+                });
+            }
+
+            const cleanRole = role.trim().toUpperCase();
+            if (!["FARMER", "CUSTOMER"].includes(cleanRole)) {
+                return res.status(400).json({
+                    message: "Please select a valid role."
+                });
+            }
+
         const [existingUser] = await db.promise().execute(
             "SELECT id FROM users WHERE email = ?",
             [cleanEmail]
@@ -80,14 +98,16 @@ router.post("/register", async (req, res) => {
             });
         }
 
-        // 7. Hash password
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // 8. Insert user into MySQL
+        if (req.file) {
+            profilePicturePath = await saveProfilePicture(req.file);
+        }
+
         const [result] = await db.promise().execute(
             `INSERT INTO users
-            (name, email, phone, address, age, password, gender, role)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            (name, email, phone, address, age, password, gender, role, profile_picture)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cleanName,
                 cleanEmail,
@@ -96,18 +116,27 @@ router.post("/register", async (req, res) => {
                 Number(age),
                 hashedPassword,
                 gender,
-                role
+                cleanRole,
+                profilePicturePath
             ]
         );
 
-        // 9. Send success response
         return res.status(201).json({
             message: "Registration successful!",
-            userId: result.insertId
+            userId: result.insertId,
+            profile_picture: profilePicturePath
         });
 
     } catch (error) {
         console.error("Registration error:", error.code, error.message);
+
+        if (profilePicturePath) {
+            try {
+                await removeProfilePicture(profilePicturePath);
+            } catch (cleanupError) {
+                console.error("Profile picture cleanup failed:", cleanupError.message);
+            }
+        }
 
         if (error.code === "ER_DUP_ENTRY") {
             return res.status(409).json({
@@ -115,10 +144,23 @@ router.post("/register", async (req, res) => {
             });
         }
 
+        if (error.statusCode === 400) {
+            return res.status(400).json({ message: error.message });
+        }
+
         return res.status(500).json({
             message: "Server error during registration."
         });
     }
+});
+
+router.use((error, req, res, next) => {
+    console.error("Registration upload error:", error.message);
+    if (res.headersSent) {
+        next(error);
+        return;
+    }
+    res.status(500).json({ message: "Unable to process registration." });
 });
 
 export default router;

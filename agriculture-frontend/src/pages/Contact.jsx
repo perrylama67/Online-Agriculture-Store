@@ -1,5 +1,6 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
+import { apiRequest } from "../api.js";
 import hero from '../assets/ContactHero.png';
 function Contact() {
   const [formData, setFormData] = useState({
@@ -12,6 +13,8 @@ function Contact() {
 
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState("");
+  const [serverError, setServerError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   // Handle input changes
   const handleChange = (e) => {
@@ -61,23 +64,26 @@ function Contact() {
   };
 
   // Handle form submission
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSuccess("");
+    setServerError("");
 
     if (validateForm()) {
-      console.log("Contact Form Data:", formData);
-
-      setSuccess("Thank you! Your message has been submitted.");
-
-      setFormData({
-        name: "",
-        email: "",
-        phone: "",
-        subject: "",
-        message: "",
-      });
-
-      setErrors({});
+      setSubmitting(true);
+      try {
+        const result = await apiRequest("/api/contact", {
+          method: "POST",
+          body: formData
+        });
+        setSuccess(result.message);
+        setFormData({ name: "", email: "", phone: "", subject: "", message: "" });
+        setErrors({});
+      } catch (requestError) {
+        setServerError(requestError.message || "Unable to submit your message.");
+      } finally {
+        setSubmitting(false);
+      }
     } else {
       setSuccess("");
     }
@@ -229,17 +235,24 @@ function Contact() {
 
             {/* Success Message */}
             {success && (
-              <p className="text-green-700 bg-green-100 p-3 rounded-lg mb-4">
+              <p role="status" className="text-green-700 bg-green-100 p-3 rounded-lg mb-4">
                 {success}
+              </p>
+            )}
+
+            {serverError && (
+              <p role="alert" className="mb-4 rounded-lg bg-red-100 p-3 text-red-800">
+                {serverError}
               </p>
             )}
 
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-100 bg-green-700 hover:bg-green-800 mb-6 text-white font-semibold py-3 rounded-lg transition duration-300 "
+              disabled={submitting}
+              className="w-100 bg-green-700 hover:bg-green-800 mb-6 text-white font-semibold py-3 rounded-lg transition duration-300 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Send Message
+              {submitting ? "Sending..." : "Send Message"}
             </button>
 
           </form>

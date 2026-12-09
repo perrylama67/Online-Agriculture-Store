@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { API_BASE_URL } from "../api.js";
 
 function Login() {
   const navigate = useNavigate();
@@ -8,11 +9,12 @@ function Login() {
   const [formData, setFormData] = useState({
     email: '',
     password: '',
-    role: '',
   });
 
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   // Handle Input Changes
   const handleChange = (e) => {
@@ -49,94 +51,54 @@ function Login() {
       newErrors.password = 'Password must be at least 8 characters';
     }
 
-    // Role Validation
-    if (!formData.role) {
-      newErrors.role = 'Please select your role';
-    }
-
     setErrors(newErrors);
 
     return Object.keys(newErrors).length === 0;
   };
 
-  // Handle Login Submission
-
-
-const handleSubmit = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoginError('');
 
     if (!validateForm()) {
-        return;
+      return;
     }
 
     try {
-        const response = await fetch(
-            "http://localhost:5000/api/login",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(formData),
-            }
-        );
+      setLoading(true);
+      const response = await fetch(`${API_BASE_URL}/api/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+      const data = await response.json().catch(() => ({}));
 
-        const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Login failed.");
+      }
 
-        if (!response.ok) {
-            alert(data.message || "Login failed");
-            return;
-        }
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      window.dispatchEvent(new Event("auth-change"));
 
-        // Save login information
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
-
-        alert("Login successful!");
-
-        // Redirect according to database role
-        switch (data.user.role.toUpperCase()) {
-
-            case "ADMIN":
-                navigate("/admin");
-                break;
-
-            case "FARMER":
-                navigate("/farmer-dashboard");
-                break;
-
-            case "CUSTOMER":
-                navigate("/customer-dashboard");
-                break;
-
-            default:
-                alert("Invalid user role");
-        }
-
+      const role = String(data.user.role).toLowerCase();
+      if (role === "admin") {
+        navigate("/admin");
+      } else if (role === "farmer") {
+        navigate("/farmer");
+      } else {
+        navigate("/customer");
+      }
     } catch (error) {
-        console.error("Login error:", error);
-        alert("Unable to connect to server");
+      console.error("Login error:", error);
+      setLoginError(
+        error.message === "Failed to fetch"
+          ? "Unable to connect to the server. Please try again."
+          : error.message
+      );
+    } finally {
+      setLoading(false);
     }
-};
-
-
-
-
-
-
-
-    // Temporary frontend demonstration only
-    alert('Login form submitted successfully!');
-
-    console.log('Login Details:', formData);
-
-    // Backend authentication will be connected later.
-    // Navigate according to role after backend authentication.
-
-    // Example:
-    // if (formData.role === 'ADMIN') navigate('/admin');
-    // else if (formData.role === 'FARMER') navigate('/farmer');
-    // else navigate('/customer');
   };
 
   return (
@@ -228,45 +190,19 @@ const handleSubmit = async (e) => {
 
           </div>
 
-          {/* Role */}
-          <div className="mb-6">
-
-            <label className="block text-gray-700 font-semibold mb-2">
-              Login As
-            </label>
-
-            <select
-              name="role"
-              value={formData.role}
-              onChange={handleChange}
-              className={`w-full border rounded-lg px-4 py-3 bg-white outline-none focus:ring-2 ${
-                errors.role
-                  ? 'border-red-500 focus:ring-red-200'
-                  : 'border-gray-300 focus:border-green-600 focus:ring-green-100'
-              }`}
-            >
-
-              <option value="">Select your role</option>
-              <option value="FARMER">Farmer</option>
-              <option value="CUSTOMER">Customer</option>
-              <option value="ADMIN">Admin</option>
-
-            </select>
-
-            {errors.role && (
-              <p className="text-red-500 text-sm mt-1">
-                {errors.role}
-              </p>
-            )}
-
-          </div>
-
           {/* Login Button */}
+          {loginError && (
+            <p role="alert" className="mb-4 rounded-lg bg-red-100 p-3 text-center text-red-700">
+              {loginError}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="w-full bg-green-700 text-white py-3 rounded-lg font-bold text-lg hover:bg-green-800 transition duration-300 shadow-md"
+            disabled={loading}
+            className="w-full bg-green-700 text-white py-3 rounded-lg font-bold text-lg hover:bg-green-800 transition duration-300 shadow-md disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Login
+            {loading ? "Signing in..." : "Login"}
           </button>
 
         </form>
@@ -289,6 +225,7 @@ const handleSubmit = async (e) => {
 
     </div>
   );
+}
 
 
 export default Login;

@@ -1,6 +1,10 @@
 import { Link } from "react-router";
 import { FaFacebook, FaInstagram } from "react-icons/fa";
+import { useRoleNavigation } from "../hooks/useRoleNavigation.js";
+
 function Footer() {
+  const { navigation } = useRoleNavigation();
+
   return (
     <footer className="bg-green-950 text-white">
       {/* Main Footer */}
@@ -49,27 +53,27 @@ function Footer() {
 
             <ul className="space-y-3 text-gray-300">
               <li>
-                <Link to="/" className="hover:text-green-400">
+                <Link to={navigation.home} className="hover:text-green-400">
                   Home
                 </Link>
               </li>
               <li>
-                <Link to="/products" className="hover:text-green-400">
+                <Link to={navigation.products} className="hover:text-green-400">
                   Products
                 </Link>
               </li>
               <li>
-                <Link to="/about" className="hover:text-green-400">
+                <Link to={navigation.about} className="hover:text-green-400">
                   About Us
                 </Link>
               </li>
               <li>
-                <Link to="/contact" className="hover:text-green-400">
+                <Link to={navigation.contact} className="hover:text-green-400">
                   Contact Us
                 </Link>
               </li>
               <li>
-                <Link to="/cart" className="hover:text-green-400">
+                <Link to={navigation.cart} className="hover:text-green-400">
                   Shopping Cart
                 </Link>
               </li>

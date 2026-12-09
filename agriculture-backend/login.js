@@ -1,97 +1,65 @@
 
 import express from "express";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import db from "./config/db.js";
 
 const router = express.Router();
 
-// POST: http://localhost:5000/api/login
-router.post("/login", (req, res) => {
-    const { email, password, role } = req.body;
+router.post("/login", async (req, res) => {
+    const { email, password } = req.body || {};
 
-    // Check required fields
-    if (!email || !password || !role) {
+    if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
         return res.status(400).json({
             success: false,
-            message: "Please provide email, password and role"
+            message: "Please provide email and password."
         });
     }
 
-    // Find user by email
-    const sql = `
-        SELECT id, name, email, password, role
-        FROM users
-        WHERE email = ?
-    `;
+    if (!process.env.JWT_SECRET) {
+        console.error("Login unavailable: JWT_SECRET is not configured.");
+        return res.status(500).json({ success: false, message: "Authentication is not configured." });
+    }
 
-    db.query(sql, [email.trim()], (err, results) => {
-        if (err) {
-            console.error("Login database error:", err);
+    try {
+        const [users] = await db.promise().execute(
+            "SELECT id, name, email, password, role, profile_picture FROM users WHERE email = ?",
+            [email.trim().toLowerCase()]
+        );
 
-            return res.status(500).json({
-                success: false,
-                message: "Database error"
-            });
-        }
-
-        // Check user exists
-        if (results.length === 0) {
+        if (users.length === 0 || !(await bcrypt.compare(password, users[0].password))) {
             return res.status(401).json({
                 success: false,
-                message: "Invalid email or password"
+                message: "Invalid email or password."
             });
         }
 
-        const user = results[0];
+        const user = users[0];
+        const token = jwt.sign(
+            { id: user.id },
+            process.env.JWT_SECRET,
+            { expiresIn: "1d" }
+        );
 
-        // Compare password with hashed password
-        bcrypt.compare(password, user.password, (err, isMatch) => {
-            if (err) {
-                return res.status(500).json({
-                    success: false,
-                    message: "Password verification failed"
-                });
+        return res.status(200).json({
+            success: true,
+            message: "Login successful.",
+            token,
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                profile_picture: user.profile_picture
             }
-
-            if (!isMatch) {
-                return res.status(401).json({
-                    success: false,
-                    message: "Invalid email or password"
-                });
-            }
-
-            // Verify selected role against database role
-            if (user.role.toUpperCase() !== role.toUpperCase()) {
-                return res.status(403).json({
-                    success: false,
-                    message: "You selected the wrong login role"
-                });
-            }
-
-            // Create JWT token
-            const token = jwt.sign(
-                {
-                    id: user.id,
-                    role: user.role
-                },
-                process.env.JWT_SECRET,
-                { expiresIn: "1d" }
-            );
-
-            return res.status(200).json({
-                success: true,
-                message: "Login successful",
-                token,
-                user: {
-                    id: user.id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role
-                }
-            });
         });
-    });
+    } catch (error) {
+        console.error("Login database error:", error.message);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to complete login."
+        });
+    }
 });
 
 export default router;

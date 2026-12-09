@@ -7,11 +7,10 @@ function About() {
   return (
     <div>
       <section
-        className="mb-2 h-100  w-full flex items-center justify-center bg-cover bg-center"
+        className="relative mb-2 h-100 w-full flex items-center justify-center bg-cover bg-center"
         style={{ backgroundImage: `url(${hero})` }}
       >
-        {/* Dark overlay */}
-        <div className="mt-20 h-100 w-full absolute inset-0 bg-black/70"></div>
+        <div aria-hidden="true" className="absolute inset-0 bg-black/70"></div>
 
         {/* Hero content */}
         <div className="relative z-10 max-w-3xl px-6 text-center text-white">

@@ -12,7 +12,8 @@ const createUsersTable = (callback) => {
             age INT NOT NULL,
             password VARCHAR(255) NOT NULL,
             gender VARCHAR(30) NOT NULL,
-            role ENUM('FARMER', 'CUSTOMER') NOT NULL,
+            role VARCHAR(20) NOT NULL DEFAULT 'user',
+            profile_picture VARCHAR(255) NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     `;

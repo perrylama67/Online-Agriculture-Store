@@ -29,14 +29,29 @@ const createProductsTable = (callback) => {
 
             image VARCHAR(255),
 
+            approval_status ENUM('Pending', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending',
+
+            approval_reason TEXT NULL,
+
+            approval_reviewed_at TIMESTAMP NULL,
+
+            approval_reviewed_by INT NULL,
+
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             ON UPDATE CURRENT_TIMESTAMP,
 
+            KEY idx_products_approval_stock (approval_status, stockStatus),
+
             FOREIGN KEY (farmer_id)
             REFERENCES users(id)
-            ON DELETE CASCADE
+            ON DELETE CASCADE,
+
+            CONSTRAINT fk_products_approval_reviewer
+            FOREIGN KEY (approval_reviewed_by)
+            REFERENCES users(id)
+            ON DELETE SET NULL
         )
     `;
 

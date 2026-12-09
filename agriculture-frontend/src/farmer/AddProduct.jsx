@@ -1,6 +1,7 @@
 
-import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { apiRequest, getProductImageUrl } from "../api.js";
 
 export default function AddProduct() {
   const [product, setProduct] = useState({
@@ -15,8 +16,46 @@ export default function AddProduct() {
     location: "",
     image: null,
   });
-const navigate = useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const editId = new URLSearchParams(location.search).get("edit");
   const [preview, setPreview] = useState(null);
+  const [existingImage, setExistingImage] = useState(null);
+  const [originalProduct, setOriginalProduct] = useState(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(Boolean(editId));
+  const [submitting, setSubmitting] = useState(false);
+  const imageInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!editId) return undefined;
+    let active = true;
+    apiRequest(`/api/farmer/products/${encodeURIComponent(editId)}`)
+      .then(({ product: existingProduct }) => {
+        if (!active) return;
+        setProduct({ ...existingProduct, image: null });
+        setOriginalProduct(existingProduct);
+        setExistingImage(existingProduct.image);
+        setPreview(existingProduct.image ? getProductImageUrl(existingProduct.image) : null);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || "Unable to load this product.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [editId]);
+
+  useEffect(() => {
+    if (preview?.startsWith("blob:")) {
+      return () => URL.revokeObjectURL(preview);
+    }
+    return undefined;
+  }, [preview]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -28,61 +67,74 @@ const navigate = useNavigate();
   };
 
   const handleImage = (e) => {
-    const file = e.target.files[0];
-
-    if (file) {
-      setProduct((prev) => ({
-        ...prev,
-        image: file,
-      }));
-
-      setPreview(URL.createObjectURL(file));
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Choose a JPG, PNG, or WEBP product image.");
+      e.target.value = "";
+      return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Product image must be 5 MB or smaller.");
+      e.target.value = "";
+      return;
+    }
+    setError("");
+    setRemoveImage(false);
+    setProduct((prev) => ({ ...prev, image: file }));
+    setPreview(URL.createObjectURL(file));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!product.image) {
-      alert("Please upload a product image.");
+    setError("");
+    if (!editId && !product.image) {
+      setError("Please upload a product image.");
       return;
     }
 
-    console.log("Product Details:", product);
-
-    alert("Product added successfully!");
-
-    setProduct({
-      name: "",
-      category: "",
-      price: "",
-      quantity: "",
-      unit: "Kg",
-      description: "",
-      brand: "",
-      stockStatus: "Available",
-      location: "",
-      image: null,
+    const body = new FormData();
+    Object.entries(product).forEach(([key, value]) => {
+      if (key !== "image") body.append(key, String(value ?? ""));
     });
+    body.append("removeImage", String(removeImage));
+    if (product.image) body.append("image", product.image);
 
-    setPreview(null);
+    setSubmitting(true);
+    try {
+      await apiRequest(
+        editId ? `/api/farmer/products/${encodeURIComponent(editId)}` : "/api/farmer/products",
+        { method: editId ? "PUT" : "POST", body }
+      );
+      navigate("/farmer#farmer-products");
+    } catch (requestError) {
+      setError(requestError.message || "Unable to save product.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+    <div className="min-h-screen bg-gray-50">
 
       {/* PAGE HEADER */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-gray-800">
-          Add New Product
+          {editId ? "Edit Product" : "Add New Product"}
         </h1>
 
         <p className="mt-2 text-gray-500">
-          Add your agricultural products to the online marketplace.
+          {editId
+            ? "Update your listing. The changes will be reviewed before publication."
+            : "Add your agricultural products to the marketplace for administrator review."}
         </p>
       </div>
 
+      {loading ? (
+        <p className="rounded-xl bg-white p-6 text-center text-gray-600">Loading product...</p>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-6">
+        {error && <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>}
 
         {/* BASIC INFORMATION */}
         <div className="rounded-xl bg-white p-6 shadow-sm">
@@ -121,15 +173,14 @@ const navigate = useNavigate();
                 className="w-full rounded-lg border border-gray-300 px-4 py-3 outline-none focus:border-green-600"
               >
                 <option value="">Select Category</option>
-                <option value="Cow Feed">Fruit</option>
-                <option value="Buffalo Feed">Vegetable</option>
-                <option value="Goat Feed">Grains</option>
-                <option value="Pig Feed">Plants & Saplings</option>
-                <option value="Poultry Feed">Poultry Feed</option>
+                <option value="Fruits">Fruits</option>
+                <option value="Vegetables">Vegetables</option>
+                <option value="Grains">Grains</option>
+                <option value="Plants & Saplings">Plants & Saplings</option>
+                <option value="Animal Feed">Animal Feed</option>
                 <option value="Seeds">Seeds</option>
                 <option value="Fertilizers">Fertilizers</option>
                 <option value="Agricultural Tools">Agricultural Tools</option>
-                <option value="Poultry Feed">Animals Feeds</option>
                 <option value="Other">Other</option>
               </select>
             </div>
@@ -189,21 +240,42 @@ const navigate = useNavigate();
                   Upload Product Image
                 </p>
                 <p className="text-sm text-gray-400">
-                  PNG, JPG or WEBP
+                  PNG, JPG or WEBP, up to 5 MB
                 </p>
               </div>
             )}
 
             <label className="cursor-pointer rounded-lg bg-green-600 px-6 py-3 font-medium text-white hover:bg-green-700">
-              Choose Image
+              {product.image ? "Change Image" : preview ? "Keep Current Image" : "Choose Image"}
 
               <input
+                ref={imageInputRef}
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handleImage}
                 className="hidden"
               />
             </label>
+
+            {(preview || removeImage) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (existingImage && !product.image && !removeImage) {
+                    setRemoveImage(true);
+                    setPreview(null);
+                    return;
+                  }
+                  setRemoveImage(false);
+                  setProduct((previous) => ({ ...previous, image: null }));
+                  setPreview(existingImage ? getProductImageUrl(existingImage) : null);
+                  if (imageInputRef.current) imageInputRef.current.value = "";
+                }}
+                className="mt-3 text-sm font-semibold text-red-700 underline"
+              >
+                {removeImage ? "Keep current image" : existingImage && !product.image ? "Remove image" : "Remove selected image"}
+              </button>
+            )}
 
           </div>
         </div>
@@ -315,19 +387,27 @@ const navigate = useNavigate();
           <button
             type="button"
             onClick={() => {
-              setProduct({
-                name: "",
-                category: "",
-                price: "",
-                quantity: "",
-                unit: "Kg",
-                description: "",
-                brand: "",
-                stockStatus: "Available",
-                location: "",
-                image: null,
-              });
-              setPreview(null);
+              if (originalProduct) {
+                setProduct({ ...originalProduct, image: null });
+                setPreview(originalProduct.image ? getProductImageUrl(originalProduct.image) : null);
+              } else {
+                setProduct({
+                  name: "",
+                  category: "",
+                  price: "",
+                  quantity: "",
+                  unit: "Kg",
+                  description: "",
+                  brand: "",
+                  stockStatus: "Available",
+                  location: "",
+                  image: null,
+                });
+                setPreview(null);
+              }
+              setRemoveImage(false);
+              if (imageInputRef.current) imageInputRef.current.value = "";
+              setError("");
             }}
             className="rounded-lg border border-gray-300 px-6 py-3 font-medium text-gray-700 hover:bg-gray-100"
           >
@@ -336,12 +416,13 @@ const navigate = useNavigate();
 
           <button
             type="submit"
-            className="rounded-lg bg-green-600 px-8 py-3 font-semibold text-white hover:bg-green-700"
+            disabled={submitting}
+            className="rounded-lg bg-green-600 px-8 py-3 font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            + Add Product
+            {submitting ? "Saving..." : editId ? "Save Changes" : "+ Add Product"}
           </button>
 
-          <button onClick={() => navigate("/farmer")}
+          <button type="button" onClick={() => navigate("/farmer#farmer-products")}
               className="bg-green-700 text-white px-4 py-2 rounded-lg hover:bg-green-800" >
                       Back
           </button>
@@ -349,6 +430,7 @@ const navigate = useNavigate();
         </div>
 
       </form>
+      )}
     </div>
   );
 }

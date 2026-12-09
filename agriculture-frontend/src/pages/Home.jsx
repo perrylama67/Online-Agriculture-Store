@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { apiRequest, getProductImageUrl } from '../api.js';
 import hero from '../assets/HomeHero.png';
 import vegetable from '../assets/vegetable.jpg';
 import Fruit from '../assets/fruits.jpg';
@@ -8,18 +11,20 @@ import Medicinal from '../assets/MedicinalPlants.jpg';
 import tools from '../assets/tools.jpg';
 import flowers from '../assets/flowers.jpg';
 
-import potato from '../assets/potato.jpg';
-import orange from '../assets/orange.jpg';
-import hoe from '../assets/hoe.jpg';
-import tulasi from '../assets/Tulasi.jpg';
-import Aster from '../assets/Aster.jpg';
-import Urea from '../assets/Urea.png';
-import wheat from '../assets/wheat.jpg';
-import Pessticide from '../assets/Pessticide.jpg';
-
 import Farmer from '../assets/Farmerhero.jpg';
 
 function Home() {
+  const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState('');
+
+  useEffect(() => {
+    apiRequest('/api/products')
+      .then(({ products }) => setFeaturedProducts(products.slice(0, 8)))
+      .catch((error) => setProductsError(error.message || 'Unable to load products.'))
+      .finally(() => setProductsLoading(false));
+  }, []);
+
   return (
 <div className="">   
 <section
@@ -44,13 +49,13 @@ function Home() {
     </p>
 
     <div className="flex flex-wrap justify-center gap-4">
-      <button className="rounded-lg bg-green-600 px-7 py-3 font-semibold text-white transition hover:bg-green-700">
+      <Link to="/products" className="rounded-lg bg-green-600 px-7 py-3 font-semibold text-white transition hover:bg-green-700">
         Shop Fresh Produce
-      </button>
+      </Link>
 
-      <button className="rounded-lg border-2 border-white px-7 py-3 font-semibold text-white transition hover:bg-white hover:text-green-800">
+      <Link to="/register" className="rounded-lg border-2 border-white px-7 py-3 font-semibold text-white transition hover:bg-white hover:text-green-800">
         Sell Your Products
-      </button>
+      </Link>
     </div>
 
   </div>
@@ -172,118 +177,46 @@ function Home() {
 
 
 {/* Featured Products */}
-
-
-      <section className="mt-0">
-        <h2 className=" mt-8 mb-4  h-10 text-2xl text-center font-bold bg-white" >Featured Products
+      <section className="mt-0 px-4">
+        <h2 className="mt-8 mb-4 text-2xl text-center font-bold bg-white">
+          Featured Products
         </h2>
 
-       <div className ="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {productsLoading && <p className="py-8 text-center text-gray-500">Loading published products...</p>}
+        {productsError && <p role="alert" className="py-8 text-center text-red-700">{productsError}</p>}
+        {!productsLoading && !productsError && featuredProducts.length === 0 && (
+          <p className="py-8 text-center text-gray-500">No published products are available yet.</p>
+        )}
 
-    <div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={potato}
-      alt="potato"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Potato
-    </h4>
-  </div>
-  
-
-  <div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={orange}
-      alt="Fresh fruit"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Orange
-    </h4>
-  </div>
- 
-  <div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={hoe}
-      alt="hoe"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Hoe
-    </h4>
-  </div>
-
-    <div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={tulasi}
-      alt="tulasi"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Tulasi
-    </h4>
-  </div>
-
-   
-
-     <div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={Aster}
-      alt="Aster"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-     Aster
-    </h4>
-  </div>
-
-<div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={Urea}
-      alt="Urea"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Urea
-    </h4>
-  </div>
-
-
-<div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={wheat}
-      alt="Wheat"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Wheats
-    </h4>
-  </div>
-
-<div className="overflow-hidden rounded-lg bg-white p-4 shadow-md">
-    <img
-      src={Pessticide}
-      alt="Pessticide"
-      className="h-48 w-full rounded-lg object-cover"
-    />
-
-    <h4 className="mt-3 text-center text-xl font-bold text-green-800">
-      Pessticide
-    </h4>
-  </div>
-
-
-
-  </div>
-</section>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {featuredProducts.map((product) => (
+            <Link
+              key={product.id}
+              to={`/product/${product.id}`}
+              className="overflow-hidden rounded-lg bg-white p-4 shadow-md transition hover:shadow-lg"
+            >
+              {product.image ? (
+                <img
+                  src={getProductImageUrl(product.image)}
+                  alt={product.name}
+                  className="h-48 w-full rounded-lg object-cover"
+                />
+              ) : (
+                <div className="flex h-48 items-center justify-center rounded-lg bg-green-50 text-5xl" aria-hidden="true">🌱</div>
+              )}
+              <h3 className="mt-3 text-center text-xl font-bold text-green-800">{product.name}</h3>
+              <p className="mt-1 text-center text-gray-600">
+                Rs. {Number(product.price).toLocaleString()} / {product.unit}
+              </p>
+            </Link>
+          ))}
+        </div>
+        <div className="mt-5 text-center">
+          <Link to="/products" className="font-semibold text-green-800 underline">
+            Browse all products
+          </Link>
+        </div>
+      </section>
  
 {/* Farmer image with paddy */}
 
