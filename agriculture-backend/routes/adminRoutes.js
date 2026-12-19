@@ -2,7 +2,12 @@ import express from "express";
 import db from "../config/db.js";
 import { authenticateToken, requireAdmin } from "../middleware/authMiddleware.js";
 import { withTransaction } from "../database/withTransaction.js";
-import { removeProfilePicture } from "../middleware/profilePictureUpload.js";
+import {
+    parseProfilePicture,
+    removeProfilePicture,
+    saveProfilePicture
+} from "../middleware/profilePictureUpload.js";
+import { formatNepalAddress, resolveNepalAddress } from "../lib/nepalAddress.js";
 
 const router = express.Router();
 
@@ -48,12 +53,20 @@ router.get("/profile-update-requests", async (req, res) => {
         const sql = `
             SELECT request.id, request.user_id, request.requested_name,
                    request.requested_email, request.requested_phone,
-                   request.requested_address, request.requested_profile_picture,
+                   request.requested_address, request.requested_address_line,
+                   request.requested_province, request.requested_district,
+                   request.requested_municipality, request.requested_ward_number,
+                   request.requested_profile_picture,
                    request.remove_profile_picture, request.status,
                    request.rejection_reason, request.created_at,
                    request.reviewed_at, request.reviewed_by,
                    account.name AS current_name, account.email AS current_email,
                    account.phone AS current_phone, account.address AS current_address,
+                   account.address_line AS current_address_line,
+                   account.province AS current_province,
+                   account.district AS current_district,
+                   account.municipality AS current_municipality,
+                   account.ward_number AS current_ward_number,
                    account.profile_picture AS current_profile_picture,
                    account.role AS account_role
             FROM profile_update_requests AS request
@@ -116,13 +129,20 @@ router.put("/profile-update-requests/:id/approve", async (req, res) => {
 
             await connection.execute(
                 `UPDATE users
-                 SET name = ?, email = ?, phone = ?, address = ?, profile_picture = ?
+                 SET name = ?, email = ?, phone = ?, address = ?, address_line = ?,
+                     province = ?, district = ?, municipality = ?, ward_number = ?,
+                     profile_picture = ?
                  WHERE id = ?`,
                 [
                     request.requested_name,
                     request.requested_email,
                     request.requested_phone,
                     request.requested_address,
+                    request.requested_address_line,
+                    request.requested_province,
+                    request.requested_district,
+                    request.requested_municipality,
+                    request.requested_ward_number,
                     profilePicture,
                     request.user_id
                 ]
@@ -247,9 +267,11 @@ router.get("/overview", async (req, res) => {
 router.get("/users", async (req, res) => {
     try {
         const [users] = await db.promise().query(
-            `SELECT id, name, email, phone, role, created_at
+            `SELECT id, name, email, phone, age, gender, role, is_active,
+                    profile_picture, province, district, municipality, ward_number,
+                    address, created_at
              FROM users
-             WHERE UPPER(role) IN ('CUSTOMER', 'FARMER')
+             WHERE UPPER(role) IN ('USER', 'CUSTOMER', 'FARMER')
              ORDER BY id DESC`
         );
 
@@ -257,6 +279,215 @@ router.get("/users", async (req, res) => {
     } catch (error) {
         console.error("Admin users query failed:", error.message);
         return res.status(500).json({ message: "Unable to load users." });
+    }
+});
+
+router.get("/users/:id", async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!Number.isSafeInteger(userId) || userId < 1) {
+        return res.status(400).json({ message: "Invalid user ID." });
+    }
+
+    try {
+        const [users] = await db.promise().execute(
+            `SELECT id, name, email, phone, age, gender, role, is_active,
+                    profile_picture, province, district, municipality, ward_number,
+                    address, created_at
+             FROM users
+             WHERE id = ? AND UPPER(role) IN ('USER', 'CUSTOMER', 'FARMER')
+             LIMIT 1`,
+            [userId]
+        );
+        if (users.length === 0) {
+            return res.status(404).json({ message: "User not found." });
+        }
+        return res.json({ user: users[0] });
+    } catch (error) {
+        console.error("Admin user lookup failed:", error.message);
+        return res.status(500).json({ message: "Unable to load user details." });
+    }
+});
+
+router.put("/users/:id", parseProfilePicture, async (req, res) => {
+    const userId = Number(req.params.id);
+    const body = req.body || {};
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const age = Number(body.age);
+    const gender = typeof body.gender === "string" ? body.gender.trim() : "";
+    const role = typeof body.role === "string" ? body.role.trim().toLowerCase() : "";
+    const addressSelection = resolveNepalAddress({
+        province: body.province,
+        district: body.district,
+        municipality: body.municipality,
+        ward_number: body.ward_number
+    });
+    const removePicture = body.removeProfilePicture === true ||
+        body.removeProfilePicture === "true";
+
+    if (!Number.isSafeInteger(userId) || userId < 1) {
+        return res.status(400).json({ message: "Invalid user ID." });
+    }
+    if (
+        name.length < 2 || name.length > 100 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 150 ||
+        !/^(?:\+977)?9\d{9}$/.test(phone) ||
+        !Number.isSafeInteger(age) || age < 13 || age > 120 ||
+        !["Male", "Female", "Other"].includes(gender) ||
+        !["user", "customer", "farmer"].includes(role) ||
+        !addressSelection ||
+        (body.removeProfilePicture !== undefined &&
+            ![true, false, "true", "false"].includes(body.removeProfilePicture)) ||
+        (req.file && removePicture)
+    ) {
+        return res.status(400).json({
+            message: "Please provide valid user details and a complete Nepal address."
+        });
+    }
+
+    let uploadedPicture = null;
+    let updateResult;
+    try {
+        if (req.file) {
+            uploadedPicture = await saveProfilePicture(req.file);
+        }
+
+        updateResult = await withTransaction(async (connection) => {
+            const [users] = await connection.execute(
+                `SELECT id, address_line, profile_picture, created_at, is_active
+                 FROM users
+                 WHERE id = ? AND UPPER(role) IN ('USER', 'CUSTOMER', 'FARMER')
+                 FOR UPDATE`,
+                [userId]
+            );
+            if (users.length === 0) {
+                throw createRequestError(404, "User not found.");
+            }
+
+            const [emailOwners] = await connection.execute(
+                "SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1",
+                [email, userId]
+            );
+            if (emailOwners.length > 0) {
+                throw createRequestError(409, "The email address is already in use.");
+            }
+
+            const currentUser = users[0];
+            const profilePicture = uploadedPicture ||
+                (removePicture ? null : currentUser.profile_picture);
+            const address = formatNepalAddress(currentUser.address_line, addressSelection);
+            await connection.execute(
+                `UPDATE users
+                 SET name = ?, email = ?, phone = ?, age = ?, gender = ?, role = ?,
+                     address = ?, province = ?, district = ?, municipality = ?,
+                     ward_number = ?, profile_picture = ?
+                 WHERE id = ?`,
+                [
+                    name,
+                    email,
+                    phone,
+                    age,
+                    gender,
+                    role,
+                    address,
+                    addressSelection.province,
+                    addressSelection.district,
+                    addressSelection.municipality.name,
+                    addressSelection.wardNumber,
+                    profilePicture,
+                    userId
+                ]
+            );
+
+            let deleteOldPicture = false;
+            if (currentUser.profile_picture && currentUser.profile_picture !== profilePicture) {
+                const [references] = await connection.execute(
+                    "SELECT COUNT(*) AS count FROM profile_update_requests WHERE requested_profile_picture = ?",
+                    [currentUser.profile_picture]
+                );
+                deleteOldPicture = Number(references[0].count) === 0;
+            }
+
+            return {
+                oldPicture: currentUser.profile_picture,
+                deleteOldPicture,
+                user: {
+                    id: userId,
+                    name,
+                    email,
+                    phone,
+                    age,
+                    gender,
+                    role,
+                    is_active: Number(currentUser.is_active),
+                    profile_picture: profilePicture,
+                    province: addressSelection.province,
+                    district: addressSelection.district,
+                    municipality: addressSelection.municipality.name,
+                    ward_number: addressSelection.wardNumber,
+                    address,
+                    created_at: currentUser.created_at
+                }
+            };
+        });
+    } catch (error) {
+        if (uploadedPicture) {
+            try {
+                await removeProfilePicture(uploadedPicture);
+            } catch (cleanupError) {
+                console.error("Unused admin-uploaded profile picture cleanup failed:", cleanupError.message);
+            }
+        }
+        return handleProfileRequestError(res, error, "update user");
+    }
+
+    if (updateResult.deleteOldPicture) {
+        try {
+            await removeProfilePicture(updateResult.oldPicture);
+        } catch (cleanupError) {
+            console.error("Old admin-managed profile picture cleanup failed:", cleanupError.message);
+        }
+    }
+
+    return res.json({ message: "User details updated.", user: updateResult.user });
+});
+
+router.patch("/users/:id/status", async (req, res) => {
+    const userId = Number(req.params.id);
+    const isActive = req.body?.is_active;
+    if (!Number.isSafeInteger(userId) || userId < 1) {
+        return res.status(400).json({ message: "Invalid user ID." });
+    }
+    if (typeof isActive !== "boolean") {
+        return res.status(400).json({ message: "Account status must be active or inactive." });
+    }
+
+    try {
+        const user = await withTransaction(async (connection) => {
+            const [users] = await connection.execute(
+                `SELECT id, role
+                 FROM users
+                 WHERE id = ? AND UPPER(role) IN ('USER', 'CUSTOMER', 'FARMER')
+                 FOR UPDATE`,
+                [userId]
+            );
+            if (users.length === 0) {
+                throw createRequestError(404, "Customer or farmer account not found.");
+            }
+
+            await connection.execute(
+                "UPDATE users SET is_active = ? WHERE id = ?",
+                [isActive ? 1 : 0, userId]
+            );
+            return { id: userId, is_active: isActive };
+        });
+        return res.json({
+            message: `Account ${isActive ? "activated" : "deactivated"}.`,
+            user
+        });
+    } catch (error) {
+        return handleProfileRequestError(res, error, "update account status");
     }
 });
 

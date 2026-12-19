@@ -23,7 +23,10 @@ router.post("/login", async (req, res) => {
 
     try {
         const [users] = await db.promise().execute(
-            "SELECT id, name, email, password, role, profile_picture FROM users WHERE email = ?",
+            `SELECT id, name, email, password, phone, address, address_line,
+                    province, district, municipality, ward_number,
+            role, is_active, profile_picture
+             FROM users WHERE email = ?`,
             [email.trim().toLowerCase()]
         );
 
@@ -35,6 +38,13 @@ router.post("/login", async (req, res) => {
         }
 
         const user = users[0];
+        if (Number(user.is_active) !== 1) {
+            return res.status(403).json({
+                success: false,
+                message: "Your account is inactive. Contact an administrator."
+            });
+        }
+
         const token = jwt.sign(
             { id: user.id },
             process.env.JWT_SECRET,
@@ -49,7 +59,15 @@ router.post("/login", async (req, res) => {
                 id: user.id,
                 name: user.name,
                 email: user.email,
+                phone: user.phone,
+                address: user.address,
+                address_line: user.address_line,
+                province: user.province,
+                district: user.district,
+                municipality: user.municipality,
+                ward_number: user.ward_number,
                 role: user.role,
+                is_active: Number(user.is_active),
                 profile_picture: user.profile_picture
             }
         });

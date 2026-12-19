@@ -13,7 +13,7 @@ const acceptedFormats = new Set(["jpeg", "png", "webp"]);
 
 export const profilePictureUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 10, fieldSize: 16 * 1024 },
+    limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 15, fieldSize: 16 * 1024 },
     fileFilter: (req, file, callback) => {
         if (!acceptedMimeTypes.has(file.mimetype)) {
             const error = new Error("Only JPG, PNG, and WEBP images are allowed.");

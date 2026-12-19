@@ -8,6 +8,7 @@ import {
   FiMenu,
   FiPackage,
   FiPlusCircle,
+  FiShoppingBag,
   FiShoppingCart,
   FiX,
 } from "react-icons/fi";
@@ -19,6 +20,7 @@ const menuItems = [
   { name: "Dashboard", path: "/farmer#farmer-home", icon: FiHome },
   { name: "My Products", path: "/farmer#farmer-products", activePaths: ["/farmer/products"], icon: FiPackage },
   { name: "Add Products", path: "/farmer/AddProduct", icon: FiPlusCircle },
+  { name: "Marketplace", path: "/farmer#farmer-marketplace", icon: FiShoppingBag },
   { name: "Orders", path: "/farmer#farmer-orders", icon: FiShoppingCart },
   { name: "Product Requests", path: "/farmer#farmer-requests", icon: FiClipboard },
   { name: "My Earnings", path: "/farmer#farmer-earnings", icon: FiDollarSign },

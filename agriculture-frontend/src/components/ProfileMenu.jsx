@@ -1,13 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { API_BASE_URL, clearAuthentication, getStoredUser } from "../api.js";
+import NepalAddressFields from "./NepalAddressFields.jsx";
 import ProfileAvatar from "./ProfileAvatar.jsx";
 
-const blankForm = { name: "", email: "", phone: "", address: "" };
+const blankForm = {
+  name: "",
+  email: "",
+  phone: "",
+  province: "",
+  district: "",
+  municipality: "",
+  ward_number: "",
+};
 
 function roleLabel(role) {
   const normalizedRole = String(role || "").toLowerCase();
   return normalizedRole.charAt(0).toUpperCase() + normalizedRole.slice(1);
+}
+
+function profileAddressForm(user) {
+  return {
+    name: user?.name || "",
+    email: user?.email || "",
+    phone: user?.phone || "",
+    province: user?.province || "",
+    district: user?.district || "",
+    municipality: user?.municipality || "",
+    ward_number: user?.ward_number ? String(user.ward_number) : "",
+  };
 }
 
 function ProfileMenu() {
@@ -117,12 +138,7 @@ function ProfileMenu() {
   };
 
   const startEditing = () => {
-    setForm({
-      name: user?.name || "",
-      email: user?.email || "",
-      phone: user?.phone || "",
-      address: user?.address || "",
-    });
+    setForm(profileAddressForm(user));
     setPicture(null);
     setPicturePreview("");
     setRemovePicture(false);
@@ -169,7 +185,10 @@ function ProfileMenu() {
       body.append("name", form.name.trim());
       body.append("email", form.email.trim());
       body.append("phone", form.phone.trim());
-      body.append("address", form.address.trim());
+      body.append("province", form.province);
+      body.append("district", form.district);
+      body.append("municipality", form.municipality);
+      body.append("ward_number", form.ward_number);
       body.append("removeProfilePicture", String(removePicture));
       if (picture) {
         body.append("profilePicture", picture);
@@ -331,16 +350,15 @@ function ProfileMenu() {
                     className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
                   />
                 </label>
-                <label className="block text-sm font-semibold">
-                  Address
-                  <textarea
-                    maxLength="5000"
-                    rows="2"
-                    value={form.address}
-                    onChange={(event) => setForm((previous) => ({ ...previous, address: event.target.value }))}
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
-                  />
-                </label>
+                <NepalAddressFields
+                  idPrefix="profile-address"
+                  value={form}
+                  required={false}
+                  onChange={(addressFields) => setForm((previous) => ({
+                    ...previous,
+                    ...addressFields,
+                  }))}
+                />
                 <div className="flex items-center gap-3 rounded-lg bg-green-50 p-3">
                   <ProfileAvatar
                     src={picturePreview || (removePicture ? null : user?.profile_picture)}

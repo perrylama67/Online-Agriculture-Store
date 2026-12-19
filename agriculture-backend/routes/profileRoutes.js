@@ -7,6 +7,10 @@ import {
     saveProfilePicture
 } from "../middleware/profilePictureUpload.js";
 import { withTransaction } from "../database/withTransaction.js";
+import {
+    formatNepalAddress,
+    resolveNepalAddress
+} from "../lib/nepalAddress.js";
 
 const router = express.Router();
 
@@ -19,7 +23,9 @@ function createRequestError(statusCode, message) {
 router.get("/profile", authenticateToken, async (req, res) => {
     try {
         const [users] = await db.promise().execute(
-            `SELECT id, name, email, phone, address, role, profile_picture
+            `SELECT id, name, email, phone, address, address_line,
+                    province, district, municipality, ward_number,
+                    role, profile_picture
              FROM users WHERE id = ?`,
             [req.user.id]
         );
@@ -39,7 +45,10 @@ router.get("/profile/update-requests", authenticateToken, async (req, res) => {
     try {
         const [requests] = await db.promise().execute(
             `SELECT id, requested_name, requested_email, requested_phone,
-                    requested_address, requested_profile_picture,
+                    requested_address, requested_address_line,
+                    requested_province, requested_district,
+                    requested_municipality, requested_ward_number,
+                    requested_profile_picture,
                     remove_profile_picture, status, rejection_reason,
                     created_at, reviewed_at
              FROM profile_update_requests
@@ -64,25 +73,48 @@ router.post("/profile/update-request", authenticateToken, parseProfilePicture, a
             return res.status(400).json({ message: "Account roles cannot be changed through profile requests." });
         }
 
-        const { name, email, phone, address } = body;
+        const { name, email, phone } = body;
+        const hasSubmittedAddressLine =
+            Object.prototype.hasOwnProperty.call(body, "address_line") ||
+            Object.prototype.hasOwnProperty.call(body, "address");
+        const submittedAddressLine = body.address_line ?? body.address;
+        const addressFields = {
+            province: body.province ?? "",
+            district: body.district ?? "",
+            municipality: body.municipality ?? "",
+            ward_number: body.ward_number ?? ""
+        };
+        const hasAddressSelection = Object.values(addressFields).some(
+            (value) => String(value).trim() !== ""
+        );
+        const selectedAddress = hasAddressSelection
+            ? resolveNepalAddress(addressFields)
+            : null;
         const shouldRemoveProfilePicture =
             body.removeProfilePicture === true || body.removeProfilePicture === "true";
         if (
             typeof name !== "string" ||
             typeof email !== "string" ||
             typeof phone !== "string" ||
-            typeof address !== "string" ||
+            (hasSubmittedAddressLine && typeof submittedAddressLine !== "string") ||
             (body.removeProfilePicture !== undefined &&
                 ![true, false, "true", "false"].includes(body.removeProfilePicture)) ||
             (req.file && shouldRemoveProfilePicture)
         ) {
             return res.status(400).json({ message: "Please provide valid profile information." });
         }
+        if (hasAddressSelection && !selectedAddress) {
+            return res.status(400).json({
+                message: "Please select a valid province, district, municipality, and ward."
+            });
+        }
 
         const requestedName = name.trim();
         const requestedEmail = email.trim().toLowerCase();
         const requestedPhone = phone.trim();
-        const requestedAddress = address.trim();
+        const requestedAddressLine = hasSubmittedAddressLine
+            ? submittedAddressLine.trim()
+            : null;
 
         if (
             requestedName.length < 2 ||
@@ -91,7 +123,7 @@ router.post("/profile/update-request", authenticateToken, parseProfilePicture, a
             requestedEmail.length > 150 ||
             requestedPhone.length > 20 ||
             (requestedPhone && !/^(?:\+977)?9\d{9}$/.test(requestedPhone)) ||
-            requestedAddress.length > 5000
+            requestedAddressLine?.length > 5000
         ) {
             return res.status(400).json({ message: "Please provide valid profile information." });
         }
@@ -102,11 +134,32 @@ router.post("/profile/update-request", authenticateToken, parseProfilePicture, a
 
         const requestId = await withTransaction(async (connection) => {
             const [users] = await connection.execute(
-                "SELECT id FROM users WHERE id = ? FOR UPDATE",
+                `SELECT id, address, address_line, province, district,
+                        municipality, ward_number
+                 FROM users WHERE id = ? FOR UPDATE`,
                 [req.user.id]
             );
             if (users.length === 0) {
                 throw createRequestError(401, "Authentication required.");
+            }
+            if (
+                !hasAddressSelection &&
+                (users[0].province || users[0].district ||
+                    users[0].municipality || users[0].ward_number)
+            ) {
+                throw createRequestError(
+                    400,
+                    "Please select a valid province, district, municipality, and ward."
+                );
+            }
+            const storedAddressLine =
+                requestedAddressLine ?? users[0].address_line ?? null;
+            const effectiveAddressLine = storedAddressLine || "";
+            const requestedAddress = selectedAddress
+                ? formatNepalAddress(effectiveAddressLine, selectedAddress)
+                : requestedAddressLine ?? users[0].address;
+            if (requestedAddress.length > 5200) {
+                throw createRequestError(400, "Please provide valid profile information.");
             }
 
             const [pendingRequests] = await connection.execute(
@@ -130,14 +183,21 @@ router.post("/profile/update-request", authenticateToken, parseProfilePicture, a
             const [result] = await connection.execute(
                 `INSERT INTO profile_update_requests
                     (user_id, requested_name, requested_email, requested_phone,
-                     requested_address, requested_profile_picture, remove_profile_picture)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                     requested_address, requested_address_line, requested_province,
+                     requested_district, requested_municipality, requested_ward_number,
+                     requested_profile_picture, remove_profile_picture)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                 [
                     req.user.id,
                     requestedName,
                     requestedEmail,
                     requestedPhone,
                     requestedAddress,
+                    storedAddressLine,
+                    selectedAddress?.province || null,
+                    selectedAddress?.district || null,
+                    selectedAddress?.municipality.name || null,
+                    selectedAddress?.wardNumber || null,
                     uploadedPicturePath,
                     shouldRemoveProfilePicture
                 ]

@@ -20,6 +20,8 @@ function FarmerDashboard() {
   const [orders, setOrders] = useState([]);
   const [cart, setCart] = useState([]);
   const [catalog, setCatalog] = useState([]);
+  const [marketplaceSearch, setMarketplaceSearch] = useState("");
+  const [marketplaceCategory, setMarketplaceCategory] = useState("");
   const [notifications, setNotifications] = useState([]);
   const [user, setUser] = useState(getStoredUser);
   const [loading, setLoading] = useState(true);
@@ -113,6 +115,32 @@ function FarmerDashboard() {
   const cartTotal = cart.reduce(
     (total, item) => total + Number(item.price) * Number(item.quantity),
     0
+  );
+  const farmerId = user?.id;
+  const otherFarmerProducts = useMemo(
+    () => farmerId == null
+      ? []
+      : catalog.filter((product) => product.farmer_id != null && String(product.farmer_id) !== String(farmerId)),
+    [catalog, farmerId]
+  );
+  const marketplaceProducts = useMemo(() => {
+    const searchTerm = marketplaceSearch.trim().toLowerCase();
+    return otherFarmerProducts.filter((product) => {
+      if (marketplaceCategory && product.category !== marketplaceCategory) return false;
+      return !searchTerm || [
+        product.name,
+        product.category,
+        product.description,
+        product.farmer_name,
+        product.location
+      ].some((value) => String(value || "").toLowerCase().includes(searchTerm));
+    });
+  }, [marketplaceCategory, marketplaceSearch, otherFarmerProducts]);
+  const marketplaceCategories = useMemo(
+    () => [...new Set(otherFarmerProducts
+      .map((product) => product.category)
+      .filter(Boolean))].sort((first, second) => first.localeCompare(second)),
+    [otherFarmerProducts]
   );
 
   const addToCart = async (product) => {
@@ -299,7 +327,12 @@ function FarmerDashboard() {
                             <div className="flex items-center gap-3">
                               {product.image && <img src={getProductImageUrl(product.image)} alt="" className="h-12 w-12 rounded-lg object-cover" />}
                               <div>
-                                <p className="font-semibold">{product.name}</p>
+                                <Link
+                                  to={`/product/${product.id}`}
+                                  className="font-semibold text-green-800 hover:underline"
+                                >
+                                  {product.name}
+                                </Link>
                                 <p className="text-xs text-gray-500">{product.category}</p>
                               </div>
                             </div>
@@ -390,59 +423,102 @@ function FarmerDashboard() {
           </Card>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Top Customers" subtitle="Based on orders for your products">
-            {overview?.topCustomers?.length ? (
-              <ul>
-                {overview.topCustomers.map((customer) => (
-                  <li key={customer.id} className="flex items-center justify-between border-b py-3 last:border-0">
-                    <div><p className="text-sm font-semibold">{customer.name}</p><p className="text-xs text-gray-600">{customer.orders} orders</p></div>
-                    <p className="text-sm font-bold">{money(customer.total)}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="text-sm text-gray-500">Customer activity will appear after your products are ordered.</p>}
-          </Card>
+        <Card title="Top Customers" subtitle="Based on orders for your products">
+          {overview?.topCustomers?.length ? (
+            <ul>
+              {overview.topCustomers.map((customer) => (
+                <li key={customer.id} className="flex items-center justify-between border-b py-3 last:border-0">
+                  <div><p className="text-sm font-semibold">{customer.name}</p><p className="text-xs text-gray-600">{customer.orders} orders</p></div>
+                  <p className="text-sm font-bold">{money(customer.total)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-gray-500">Customer activity will appear after your products are ordered.</p>}
+        </Card>
 
-          <Card id="farmer-cart" title="Shop marketplace products">
-            <p className="mb-4 text-sm text-gray-600">Published products can be added to your supply cart.</p>
-            {catalog.length === 0 ? (
-              <p className="text-sm text-gray-500">No published products are available.</p>
-            ) : (
-              <ul className="space-y-3">
-                {catalog.slice(0, 5).map((product) => (
-                  <li key={product.id} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0">
-                    <div className="flex min-w-0 items-center gap-3">
-                      {product.image && <img src={getProductImageUrl(product.image)} alt="" className="h-12 w-12 rounded-lg object-cover" />}
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{product.name}</p>
-                        <p className="text-xs text-gray-600">{money(product.price)} / {product.unit}</p>
-                      </div>
-                    </div>
-                    <button type="button" onClick={() => addToCart(product)} className="shrink-0 rounded-lg bg-green-700 px-3 py-2 text-xs font-semibold text-white hover:bg-green-800">
-                      Add
+        <Card id="farmer-marketplace" title="Marketplace" subtitle="Browse approved products listed by other farmers.">
+          <div className="mb-5 flex flex-wrap gap-3">
+            <label className="min-w-48 flex-1">
+              <span className="sr-only">Search marketplace products</span>
+              <input
+                type="search"
+                value={marketplaceSearch}
+                onChange={(event) => setMarketplaceSearch(event.target.value)}
+                placeholder="Search products or farmers..."
+                className="w-full rounded-lg border border-gray-300 px-3 py-2"
+              />
+            </label>
+            <label>
+              <span className="sr-only">Filter marketplace by category</span>
+              <select
+                value={marketplaceCategory}
+                onChange={(event) => setMarketplaceCategory(event.target.value)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2"
+              >
+                <option value="">All categories</option>
+                {marketplaceCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+              </select>
+            </label>
+          </div>
+          {errors.catalog && <p role="alert" className="mb-4 text-sm text-red-700">{errors.catalog}</p>}
+          {loading && <p className="py-4 text-center text-sm text-gray-500">Loading marketplace products...</p>}
+          {!loading && !errors.catalog && marketplaceProducts.length === 0 && (
+            <p className="py-6 text-center text-sm text-gray-500">
+              {otherFarmerProducts.length === 0 ? "No products from other farmers are available." : "No other-farmer products match your search."}
+            </p>
+          )}
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {marketplaceProducts.map((product) => (
+              <article key={product.id} className="overflow-hidden rounded-xl border border-gray-200 transition hover:-translate-y-1 hover:shadow-lg">
+                {product.image ? (
+                  <img src={getProductImageUrl(product.image)} alt={product.name} className="h-40 w-full object-cover" />
+                ) : (
+                  <div className="flex h-40 items-center justify-center bg-green-50 text-5xl" aria-hidden="true">🌱</div>
+                )}
+                <div className="p-4">
+                  <p className="text-sm font-semibold text-green-700">{product.category}</p>
+                  <h3 className="mt-1 font-bold">
+                    <Link to={`/product/${product.id}`} className="hover:text-green-800 hover:underline">
+                      {product.name}
+                    </Link>
+                  </h3>
+                  <p className="my-2 text-lg font-semibold text-green-800">{money(product.price)} / {product.unit}</p>
+                  <p className="mb-4 text-sm text-gray-600">{product.farmer_name} · {product.location}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Link to={`/product/${product.id}`} className="rounded-lg border border-green-700 px-3 py-2 text-sm font-semibold text-green-800 hover:bg-green-50">
+                      View details
+                    </Link>
+                    <button type="button" onClick={() => addToCart(product)} className="rounded-lg bg-green-700 px-3 py-2 text-sm font-semibold text-white hover:bg-green-800">
+                      Add to cart
                     </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </Card>
+
+        <Card id="farmer-cart" title="Your supply cart">
+          <p className="mb-4 text-sm text-gray-600">Review your cart and purchase products from other farmers.</p>
+          {errors.cart && <p role="alert" className="mb-3 text-sm text-red-700">{errors.cart}</p>}
+          {cart.length === 0 ? (
+            <p className="text-sm text-gray-500">Your supply cart is empty.</p>
+          ) : (
+            <>
+              <ul className="divide-y divide-gray-100">
+                {cart.map((item) => (
+                  <li key={item.product_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span>{item.name} — {money(item.price)} / {item.unit} × {Number(item.quantity)}</span>
                   </li>
                 ))}
               </ul>
-            )}
-            {errors.catalog && <p role="alert" className="mt-3 text-sm text-red-700">{errors.catalog}</p>}
-            <div className="mt-4 border-t pt-3">
-              <h3 className="font-semibold">Your supply cart</h3>
-              {errors.cart && <p role="alert" className="mt-2 text-sm text-red-700">{errors.cart}</p>}
-              {cart.length === 0 ? (
-                <p className="mt-2 text-sm text-gray-500">Your supply cart is empty.</p>
-              ) : (
-                <>
-                  <p className="mt-2 text-sm">{cart.length} item(s) · {money(cartTotal)}</p>
-                  <Link to="/farmer/checkout" className="mt-3 inline-flex rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800">
-                    Checkout
-                  </Link>
-                </>
-              )}
-            </div>
-          </Card>
-        </div>
+              <p className="border-t border-gray-100 pt-4 font-semibold">Total: {money(cartTotal)}</p>
+              <Link to="/farmer/checkout" className="mt-4 inline-flex rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800">
+                Proceed to checkout
+              </Link>
+            </>
+          )}
+        </Card>
 
         <Card id="farmer-notifications" title="Notifications">
           <div className="mb-3 flex justify-end">

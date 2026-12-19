@@ -10,10 +10,16 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(150) NOT NULL,
     phone VARCHAR(20) NOT NULL,
     address TEXT NOT NULL,
+    address_line TEXT NULL,
+    province VARCHAR(100) NULL,
+    district VARCHAR(100) NULL,
+    municipality VARCHAR(200) NULL,
+    ward_number INT NULL,
     age INT NOT NULL,
     password VARCHAR(255) NOT NULL,
     gender VARCHAR(30) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'user',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
     profile_picture VARCHAR(255) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -36,6 +42,22 @@ PREPARE profile_picture_migration_statement FROM @profile_picture_migration;
 EXECUTE profile_picture_migration_statement;
 DEALLOCATE PREPARE profile_picture_migration_statement;
 
+SET @is_active_column_exists = (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'users'
+      AND COLUMN_NAME = 'is_active'
+);
+SET @is_active_migration = IF(
+    @is_active_column_exists = 0,
+    'ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1',
+    'SELECT 1'
+);
+PREPARE is_active_migration_statement FROM @is_active_migration;
+EXECUTE is_active_migration_statement;
+DEALLOCATE PREPARE is_active_migration_statement;
+
 CREATE TABLE IF NOT EXISTS profile_update_requests (
     id INT NOT NULL AUTO_INCREMENT,
     user_id INT NOT NULL,
@@ -43,6 +65,11 @@ CREATE TABLE IF NOT EXISTS profile_update_requests (
     requested_email VARCHAR(150) NOT NULL,
     requested_phone VARCHAR(20) NOT NULL,
     requested_address TEXT NOT NULL,
+    requested_address_line TEXT NULL,
+    requested_province VARCHAR(100) NULL,
+    requested_district VARCHAR(100) NULL,
+    requested_municipality VARCHAR(200) NULL,
+    requested_ward_number INT NULL,
     requested_profile_picture VARCHAR(255) NULL,
     remove_profile_picture BOOLEAN NOT NULL DEFAULT FALSE,
     status ENUM('Pending', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending',

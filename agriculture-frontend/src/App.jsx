@@ -19,6 +19,7 @@ import Checkout from './pages/Checkout';
 
 import AdminDashboard from './admin/AdminDashboard';
 import AdminLayout from "./admin/AdminLayout";
+import EditUser from "./admin/EditUser";
 import ManageUsers from "./admin/ManageUsers";
 import ManageProduct from "./admin/ManageProducts";
 import ManageOrder from "./admin/ManageOrders";
@@ -57,7 +58,6 @@ function App() {
           <Route element={<PublicRoute />}>
             <Route path="/" element={<Home />} />
             <Route path="/products" element={<Product />} />
-            <Route path="/product/:id" element={<ProductDetails />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/login" element={<Login />} />
@@ -65,8 +65,10 @@ function App() {
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout />} />
           </Route>
+          <Route path="/product/:id" element={<ProductDetails />} />
           <Route path="/admin" element={<AdminRoute><AdminDashboard /></AdminRoute>} />
           <Route path="/admin/users" element={<AdminRoute><AdminLayout><ManageUsers /></AdminLayout></AdminRoute>} />
+          <Route path="/admin/users/:id/edit" element={<AdminRoute><AdminLayout><EditUser /></AdminLayout></AdminRoute>} />
           <Route path="/admin/products" element={<AdminRoute><AdminLayout><ManageProduct /></AdminLayout></AdminRoute>} />
           <Route path="/admin/orders" element={<AdminRoute><AdminLayout><ManageOrder /></AdminLayout></AdminRoute>} />
           <Route path="/admin/profile-update-requests" element={<AdminRoute><AdminLayout><ProfileUpdateRequests /></AdminLayout></AdminRoute>} />

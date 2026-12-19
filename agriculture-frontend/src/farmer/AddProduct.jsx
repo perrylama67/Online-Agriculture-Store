@@ -3,6 +3,21 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { apiRequest, getProductImageUrl } from "../api.js";
 
+function productFormValues(product) {
+  return {
+    name: product.name || "",
+    category: product.category || "",
+    price: product.price ?? "",
+    quantity: product.quantity ?? "",
+    unit: product.unit || "Kg",
+    description: product.description || "",
+    brand: product.brand || "",
+    stockStatus: product.stockStatus || "Available",
+    location: product.location || "",
+    image: null,
+  };
+}
+
 export default function AddProduct() {
   const [product, setProduct] = useState({
     name: "",
@@ -34,7 +49,7 @@ export default function AddProduct() {
     apiRequest(`/api/farmer/products/${encodeURIComponent(editId)}`)
       .then(({ product: existingProduct }) => {
         if (!active) return;
-        setProduct({ ...existingProduct, image: null });
+        setProduct(productFormValues(existingProduct));
         setOriginalProduct(existingProduct);
         setExistingImage(existingProduct.image);
         setPreview(existingProduct.image ? getProductImageUrl(existingProduct.image) : null);
@@ -388,7 +403,7 @@ export default function AddProduct() {
             type="button"
             onClick={() => {
               if (originalProduct) {
-                setProduct({ ...originalProduct, image: null });
+                setProduct(productFormValues(originalProduct));
                 setPreview(originalProduct.image ? getProductImageUrl(originalProduct.image) : null);
               } else {
                 setProduct({

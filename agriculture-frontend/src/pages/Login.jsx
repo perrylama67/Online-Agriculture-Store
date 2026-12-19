@@ -1,10 +1,12 @@
 
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { API_BASE_URL } from "../api.js";
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const registrationSuccess = location.state?.registrationSuccess;
 
   const [formData, setFormData] = useState({
     email: '',
@@ -121,6 +123,14 @@ function Login() {
 
         <form onSubmit={handleSubmit} noValidate>
 
+          {registrationSuccess && (
+            <p
+              role="status"
+              className="mb-5 rounded-lg border border-green-300 bg-green-100 p-3 text-center text-green-800"
+            >
+              {registrationSuccess}
+            </p>
+          )}
 
           {/* Email */}
           <div className="mb-5">

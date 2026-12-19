@@ -7,8 +7,18 @@ import {
     removeProfilePicture,
     saveProfilePicture
 } from "./middleware/profilePictureUpload.js";
+import {
+    formatNepalAddress,
+    nepalAddressData,
+    resolveNepalAddress
+} from "./lib/nepalAddress.js";
 
 const router = express.Router();
+
+router.get("/addresses/nepal", (req, res) => {
+    res.set("Cache-Control", "public, max-age=86400");
+    return res.json({ provinces: nepalAddressData.provinces });
+});
 
 router.post("/register", parseProfilePicture, async (req, res) => {
     let profilePicturePath = null;
@@ -20,6 +30,11 @@ router.post("/register", parseProfilePicture, async (req, res) => {
             email,
             phone,
             address,
+            address_line,
+            province,
+            district,
+            municipality,
+            ward_number,
             age,
             password,
             confirmPassword,
@@ -30,7 +45,7 @@ router.post("/register", parseProfilePicture, async (req, res) => {
 
         if (
                 typeof name !== "string" || typeof email !== "string" ||
-                typeof phone !== "string" || typeof address !== "string" ||
+                typeof phone !== "string" ||
                 typeof password !== "string" || typeof confirmPassword !== "string" ||
                 typeof gender !== "string" || typeof role !== "string" || !age
         ) {
@@ -60,12 +75,18 @@ router.post("/register", parseProfilePicture, async (req, res) => {
         const cleanName = name.trim();
         const cleanEmail = email.trim().toLowerCase();
         const cleanPhone = phone.trim();
-        const cleanAddress = address.trim();
+        const cleanAddressLine =
+            typeof address_line === "string"
+                ? address_line.trim()
+                : typeof address === "string"
+                    ? address.trim()
+                    : "";
 
         if (
             !cleanName || !cleanEmail || !cleanPhone ||
                 !/^(?:\+977)?9\d{9}$/.test(cleanPhone) ||
-                !cleanAddress || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+                cleanAddressLine.length > 5000 ||
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
                 !Number.isInteger(Number(age)) ||
             Number(age) < 13 || Number(age) > 120
         ) {
@@ -87,6 +108,19 @@ router.post("/register", parseProfilePicture, async (req, res) => {
                 });
             }
 
+            const selectedAddress = resolveNepalAddress({
+                province,
+                district,
+                municipality,
+                ward_number
+            });
+            if (!selectedAddress) {
+                return res.status(400).json({
+                    message: "Please select a valid province, district, municipality, and ward."
+                });
+            }
+            const cleanAddress = formatNepalAddress(cleanAddressLine, selectedAddress);
+
         const [existingUser] = await db.promise().execute(
             "SELECT id FROM users WHERE email = ?",
             [cleanEmail]
@@ -106,13 +140,19 @@ router.post("/register", parseProfilePicture, async (req, res) => {
 
         const [result] = await db.promise().execute(
             `INSERT INTO users
-            (name, email, phone, address, age, password, gender, role, profile_picture)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (name, email, phone, address, address_line, province, district,
+             municipality, ward_number, age, password, gender, role, profile_picture)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 cleanName,
                 cleanEmail,
                 cleanPhone,
                 cleanAddress,
+                cleanAddressLine || null,
+                selectedAddress.province,
+                selectedAddress.district,
+                selectedAddress.municipality.name,
+                selectedAddress.wardNumber,
                 Number(age),
                 hashedPassword,
                 gender,

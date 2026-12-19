@@ -2,6 +2,7 @@ import express from "express";
 import db from "../config/db.js";
 import { authenticateToken, requireRoles } from "../middleware/authMiddleware.js";
 import { withTransaction } from "../database/withTransaction.js";
+import { rankRecommendations } from "../lib/recommendations.js";
 
 const router = express.Router();
 const buyerRoles = ["customer", "user", "farmer"];
@@ -84,9 +85,8 @@ router.post(
 
         try {
             await withTransaction(async (connection) => {
-                const cartId = await getOrCreateCart(connection, req.user.id);
                 const [products] = await connection.execute(
-                    `SELECT id, quantity, approval_status, stockStatus
+                    `SELECT id, farmer_id, quantity, approval_status, stockStatus
                      FROM products WHERE id = ? FOR UPDATE`,
                     [productId]
                 );
@@ -98,7 +98,14 @@ router.post(
                 ) {
                     throw requestError(404, "This product is not currently available.");
                 }
+                if (
+                    String(req.user.role).toLowerCase() === "farmer" &&
+                    String(products[0].farmer_id) === String(req.user.id)
+                ) {
+                    throw requestError(403, "You cannot purchase your own product.");
+                }
 
+                const cartId = await getOrCreateCart(connection, req.user.id);
                 const [items] = await connection.execute(
                     "SELECT quantity FROM cart_items WHERE cart_id = ? AND product_id = ? FOR UPDATE",
                     [cartId, productId]
@@ -136,12 +143,18 @@ router.put(
         try {
             await withTransaction(async (connection) => {
                 const [products] = await connection.execute(
-                    `SELECT quantity, approval_status, stockStatus
+                    `SELECT farmer_id, quantity, approval_status, stockStatus
                      FROM products WHERE id = ? FOR UPDATE`,
                     [productId]
                 );
                 if (products.length === 0 || products[0].approval_status !== "Approved") {
                     throw requestError(404, "This product is no longer available.");
+                }
+                if (
+                    String(req.user.role).toLowerCase() === "farmer" &&
+                    String(products[0].farmer_id) === String(req.user.id)
+                ) {
+                    throw requestError(403, "You cannot purchase your own product.");
                 }
                 if (
                     products[0].stockStatus === "Out of Stock" ||
@@ -226,42 +239,83 @@ router.post(
         const paymentMethod = typeof req.body?.payment_method === "string"
             ? req.body.payment_method
             : "";
+        const buyNow = req.body?.buy_now === true;
+        const buyNowProductId = Number(req.body?.product_id);
+        const buyNowQuantity = Number(req.body?.quantity);
         if (shippingAddress.length < 5 || shippingAddress.length > 5000) {
             return res.status(400).json({ message: "Please provide a valid shipping address." });
         }
         if (!paymentMethods.has(paymentMethod)) {
             return res.status(400).json({ message: "Please select a supported payment method." });
         }
+        if (
+            buyNow &&
+            (!Number.isSafeInteger(buyNowProductId) ||
+                buyNowProductId < 1 ||
+                !validQuantity(buyNowQuantity))
+        ) {
+            return res.status(400).json({ message: "Please provide a valid product and quantity." });
+        }
 
         try {
             const orderId = await withTransaction(async (connection) => {
-                const [carts] = await connection.execute(
-                    "SELECT id FROM carts WHERE customer_id = ? FOR UPDATE",
-                    [req.user.id]
-                );
-                if (carts.length === 0) {
-                    throw requestError(400, "Your cart is empty.");
-                }
+                let cartId = null;
+                let items;
+                if (buyNow) {
+                    const [products] = await connection.execute(
+                        `SELECT product.id AS product_id,
+                                product.farmer_id, product.name, product.price, product.unit,
+                                product.quantity AS available_quantity,
+                                product.approval_status, product.stockStatus
+                         FROM products AS product
+                         WHERE product.id = ?
+                         FOR UPDATE`,
+                        [buyNowProductId]
+                    );
+                    if (products.length === 0) {
+                        throw requestError(404, "This product is not currently available.");
+                    }
+                    items = products.map((product) => ({
+                        ...product,
+                        quantity: buyNowQuantity
+                    }));
+                } else {
+                    const [carts] = await connection.execute(
+                        "SELECT id FROM carts WHERE customer_id = ? FOR UPDATE",
+                        [req.user.id]
+                    );
+                    if (carts.length === 0) {
+                        throw requestError(400, "Your cart is empty.");
+                    }
+                    cartId = carts[0].id;
 
-                const [items] = await connection.execute(
-                    `SELECT cart_item.product_id, cart_item.quantity,
-                            product.farmer_id, product.name, product.price, product.unit,
-                            product.quantity AS available_quantity,
-                            product.approval_status, product.stockStatus
-                     FROM cart_items AS cart_item
-                     INNER JOIN products AS product ON product.id = cart_item.product_id
-                     WHERE cart_item.cart_id = ?
-                     ORDER BY product.id
-                     FOR UPDATE`,
-                    [carts[0].id]
-                );
-                if (items.length === 0) {
-                    throw requestError(400, "Your cart is empty.");
+                    const [cartItems] = await connection.execute(
+                        `SELECT cart_item.product_id, cart_item.quantity,
+                                product.farmer_id, product.name, product.price, product.unit,
+                                product.quantity AS available_quantity,
+                                product.approval_status, product.stockStatus
+                         FROM cart_items AS cart_item
+                         INNER JOIN products AS product ON product.id = cart_item.product_id
+                         WHERE cart_item.cart_id = ?
+                         ORDER BY product.id
+                         FOR UPDATE`,
+                        [cartId]
+                    );
+                    if (cartItems.length === 0) {
+                        throw requestError(400, "Your cart is empty.");
+                    }
+                    items = cartItems;
                 }
 
                 let totalAmountCents = 0;
                 const orderItems = [];
                 for (const item of items) {
+                    if (
+                        String(req.user.role).toLowerCase() === "farmer" &&
+                        String(item.farmer_id) === String(req.user.id)
+                    ) {
+                        throw requestError(403, "You cannot purchase your own product.");
+                    }
                     if (
                         item.approval_status !== "Approved" ||
                         item.stockStatus === "Out of Stock" ||
@@ -329,10 +383,12 @@ router.post(
                      VALUES (?, ?)`,
                     [newOrderId, shippingAddress]
                 );
-                await connection.execute(
-                    "DELETE FROM cart_items WHERE cart_id = ?",
-                    [carts[0].id]
-                );
+                if (!buyNow) {
+                    await connection.execute(
+                        "DELETE FROM cart_items WHERE cart_id = ?",
+                        [cartId]
+                    );
+                }
                 await connection.execute(
                     "INSERT INTO notifications (user_id, message) VALUES (?, ?)",
                     [req.user.id, `Your order #${newOrderId} has been placed.`]
@@ -516,6 +572,89 @@ router.get(
             });
         } catch (error) {
             return handleCommerceError(res, error, "load customer dashboard");
+        }
+    }
+);
+
+router.get(
+    "/customer/recommendations",
+    authenticateToken,
+    requireRoles("customer", "user"),
+    async (req, res) => {
+        try {
+            const [
+                [products],
+                [categoryOrders],
+                [categoryRatings],
+                [productPurchases],
+                [productPopularity]
+            ] = await Promise.all([
+                db.promise().execute(
+                    `SELECT product.id, product.farmer_id, product.name, product.category,
+                            product.price, product.quantity, product.unit, product.description,
+                            product.brand, product.stockStatus, product.location, product.image,
+                            product.created_at, product.approval_status,
+                            farmer.name AS farmer_name
+                     FROM products AS product
+                     INNER JOIN users AS farmer ON farmer.id = product.farmer_id
+                     WHERE product.approval_status = 'Approved'
+                       AND product.quantity > 0
+                       AND product.stockStatus <> 'Out of Stock'`
+                ),
+                db.promise().execute(
+                    `SELECT product.category, COUNT(*) AS order_count
+                     FROM order_items AS item
+                     INNER JOIN orders ON orders.id = item.order_id
+                     INNER JOIN products AS product ON product.id = item.product_id
+                     WHERE orders.customer_id = ?
+                       AND orders.status <> 'Cancelled'
+                     GROUP BY product.category`,
+                    [req.user.id]
+                ),
+                db.promise().execute(
+                    `SELECT product.category, AVG(review.rating) AS average_rating
+                     FROM reviews AS review
+                     INNER JOIN products AS product ON product.id = review.product_id
+                     WHERE review.customer_id = ?
+                     GROUP BY product.category`,
+                    [req.user.id]
+                ),
+                db.promise().execute(
+                    `SELECT item.product_id, COUNT(DISTINCT orders.id) AS order_count
+                     FROM order_items AS item
+                     INNER JOIN orders ON orders.id = item.order_id
+                     WHERE orders.customer_id = ?
+                       AND orders.status <> 'Cancelled'
+                     GROUP BY item.product_id`,
+                    [req.user.id]
+                ),
+                db.promise().execute(
+                    `SELECT item.product_id, COUNT(DISTINCT orders.id) AS order_count
+                     FROM order_items AS item
+                     INNER JOIN orders ON orders.id = item.order_id
+                     WHERE orders.status <> 'Cancelled'
+                     GROUP BY item.product_id`
+                )
+            ]);
+
+            const recommendations = rankRecommendations(products, {
+                categoryOrderCounts: Object.fromEntries(
+                    categoryOrders.map((row) => [row.category, Number(row.order_count)])
+                ),
+                categoryAverageRatings: Object.fromEntries(
+                    categoryRatings.map((row) => [row.category, Number(row.average_rating)])
+                ),
+                productPurchaseCounts: Object.fromEntries(
+                    productPurchases.map((row) => [row.product_id, Number(row.order_count)])
+                ),
+                productPopularityCounts: Object.fromEntries(
+                    productPopularity.map((row) => [row.product_id, Number(row.order_count)])
+                )
+            }).slice(0, 8);
+
+            return res.json({ recommendations });
+        } catch (error) {
+            return handleCommerceError(res, error, "load recommendations");
         }
     }
 );

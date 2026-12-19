@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   apiRequest,
   getProductImageUrl,
@@ -15,6 +15,7 @@ function Customer() {
   const [cart, setCart] = useState([]);
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
   const [summary, setSummary] = useState(null);
   const [shippingAddress, setShippingAddress] = useState(getStoredUser()?.address || "");
   const [paymentMethod, setPaymentMethod] = useState("Cash on Delivery");
@@ -57,6 +58,24 @@ function Customer() {
     return result;
   }, []);
 
+  const loadRecommendations = useCallback(async () => {
+    const result = await apiRequest("/api/customer/recommendations");
+    setRecommendations(result.recommendations);
+    setLoadErrors((previous) => ({ ...previous, recommendations: "" }));
+    return result;
+  }, []);
+
+  const refreshRecommendations = useCallback(async () => {
+    try {
+      await loadRecommendations();
+    } catch (error) {
+      setLoadErrors((previous) => ({
+        ...previous,
+        recommendations: error.message || "Unable to load recommendations."
+      }));
+    }
+  }, [loadRecommendations]);
+
   const refreshUser = useCallback(() => {
     const currentUser = getStoredUser();
     setShippingAddress(currentUser?.address || "");
@@ -89,7 +108,8 @@ function Customer() {
       ["cart", loadCart, setCart, "items"],
       ["orders", loadOrders, setOrders, "orders"],
       ["payments", loadPayments, setPayments, "payments"],
-      ["summary", loadSummary, setSummary, null]
+      ["summary", loadSummary, setSummary, null],
+      ["recommendations", loadRecommendations, setRecommendations, "recommendations"]
     ];
 
     Promise.allSettled(resources.map(([, load]) => load()))
@@ -113,7 +133,7 @@ function Customer() {
     return () => {
       active = false;
     };
-  }, [loadCart, loadOrders, loadPayments, loadSummary]);
+  }, [loadCart, loadOrders, loadPayments, loadRecommendations, loadSummary]);
 
   useEffect(() => {
     let active = true;
@@ -203,7 +223,13 @@ function Customer() {
         }
       });
       setNotice(`${result.message} Order #${result.orderId}.`);
-      await Promise.all([loadCart(), loadOrders(), loadPayments(), loadSummary()]);
+      await Promise.all([
+        loadCart(),
+        loadOrders(),
+        loadPayments(),
+        loadSummary(),
+        refreshRecommendations()
+      ]);
     } catch (error) {
       setOperationError(error.message || "Unable to place your order.");
     } finally {
@@ -215,12 +241,41 @@ function Customer() {
     setOperationError("");
     try {
       await apiRequest(`/api/orders/${orderId}/cancel`, { method: "PUT" });
-      await Promise.all([loadOrders(), loadSummary()]);
+      await Promise.all([loadOrders(), loadSummary(), refreshRecommendations()]);
       setNotice(`Order #${orderId} was cancelled.`);
     } catch (error) {
       setOperationError(error.message || "Unable to cancel this order.");
     }
   };
+
+  const renderProductCard = (product, showCategory = false) => (
+    <article key={product.id} className="overflow-hidden rounded-xl border border-gray-200 transition hover:-translate-y-1 hover:shadow-lg">
+      <Link to={`/product/${product.id}`} className="block">
+        {product.image ? (
+          <img src={getProductImageUrl(product.image)} alt={product.name} className="h-40 w-full object-cover" />
+        ) : (
+          <div className="flex h-40 items-center justify-center bg-green-50 text-5xl" aria-hidden="true">🌱</div>
+        )}
+        <div className="p-4">
+          <h3 className="font-bold text-gray-800">{product.name}</h3>
+          {showCategory && <p className="mt-1 text-sm text-gray-500">{product.category}</p>}
+          <p className="my-2 text-lg font-semibold text-green-700">
+            Rs. {Number(product.price).toLocaleString()}/{product.unit}
+          </p>
+          <p className="text-sm text-gray-500">{product.farmer_name} · {product.location}</p>
+        </div>
+      </Link>
+      <div className="px-4 pb-4">
+        <button
+          type="button"
+          onClick={() => addToCart(product)}
+          className="w-full rounded-lg bg-green-700 py-2 font-semibold text-white hover:bg-green-800"
+        >
+          🛒 Add to Cart
+        </button>
+      </div>
+    </article>
+  );
 
   return (
     <CustomerPageLayout>
@@ -275,6 +330,22 @@ function Customer() {
           </div>
         </section>
 
+        <section className="mb-8 rounded-xl bg-white p-6 shadow-sm">
+          <h2 className="mb-6 text-2xl font-bold text-green-950">Recommended Products For You</h2>
+          {loading && <p className="py-6 text-center text-gray-500">Loading recommendations...</p>}
+          {loadErrors.recommendations && (
+            <p role="alert" className="mb-4 text-red-700">{loadErrors.recommendations}</p>
+          )}
+          {!loading && !loadErrors.recommendations && recommendations.length === 0 && (
+            <p className="py-6 text-center text-gray-500">
+              Recommendations will appear as products receive customer orders or ratings.
+            </p>
+          )}
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {recommendations.map((product) => renderProductCard(product, true))}
+          </div>
+        </section>
+
         <section id="products" className="mb-8 rounded-xl bg-white p-6 shadow-sm">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-2xl font-bold text-green-950">🥬 Our Products</h2>
@@ -298,29 +369,7 @@ function Customer() {
             <p className="py-6 text-center text-gray-500">No published products are available yet.</p>
           )}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => (
-              <article key={product.id} className="overflow-hidden rounded-xl border border-gray-200 transition hover:-translate-y-1 hover:shadow-lg">
-                {product.image ? (
-                  <img src={getProductImageUrl(product.image)} alt={product.name} className="h-40 w-full object-cover" />
-                ) : (
-                  <div className="flex h-40 items-center justify-center bg-green-50 text-5xl" aria-hidden="true">🌱</div>
-                )}
-                <div className="p-4">
-                  <h3 className="font-bold text-gray-800">{product.name}</h3>
-                  <p className="my-2 text-lg font-semibold text-green-700">
-                    Rs. {Number(product.price).toLocaleString()}/{product.unit}
-                  </p>
-                  <p className="mb-3 text-sm text-gray-500">{product.farmer_name} · {product.location}</p>
-                  <button
-                    type="button"
-                    onClick={() => addToCart(product)}
-                    className="w-full rounded-lg bg-green-700 py-2 font-semibold text-white hover:bg-green-800"
-                  >
-                    🛒 Add to Cart
-                  </button>
-                </div>
-              </article>
-            ))}
+            {products.map((product) => renderProductCard(product))}
           </div>
         </section>
 
@@ -412,11 +461,12 @@ function Customer() {
           {!loadErrors.orders && orders.length === 0 ? (
             <p className="text-gray-600">You have not placed any orders yet.</p>
           ) : (
-            <table className="w-full min-w-[700px] text-left">
+            <table className="w-full min-w-[900px] text-left">
               <thead className="bg-green-100">
                 <tr>
                   <th className="p-3">Order</th>
                   <th className="p-3">Products</th>
+                  <th className="p-3">Delivery address</th>
                   <th className="p-3">Amount</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Payment</th>
@@ -428,6 +478,7 @@ function Customer() {
                   <tr key={order.id} className="border-b">
                     <td className="p-3">#{order.id}</td>
                     <td className="p-3">{order.items.map((item) => `${item.name} (${item.quantity} ${item.unit})`).join(", ")}</td>
+                    <td className="max-w-sm whitespace-normal p-3">{order.shipping_address}</td>
                     <td className="p-3">Rs. {Number(order.total_amount).toLocaleString()}</td>
                     <td className="p-3">{order.status}</td>
                     <td className="p-3">{order.payment?.status || "Pending"}</td>

@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { apiRequest, getStoredUser } from "../api.js";
 
 const paymentMethods = ["Cash on Delivery", "eSewa", "Khalti", "Bank Transfer"];
 
 function Checkout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = getStoredUser();
   const role = String(user?.role || "").toLowerCase();
+  const buyNowProductId = Number(location.state?.buyNow?.productId);
+  const buyNowQuantity = Number(location.state?.buyNow?.quantity);
+  const hasBuyNow = Number.isSafeInteger(buyNowProductId) &&
+    buyNowProductId > 0 &&
+    Number.isFinite(buyNowQuantity) &&
+    buyNowQuantity > 0;
   const [cart, setCart] = useState([]);
   const [shippingAddress, setShippingAddress] = useState(user?.address || "");
   const [paymentMethod, setPaymentMethod] = useState(paymentMethods[0]);
@@ -18,18 +25,47 @@ function Checkout() {
   useEffect(() => {
     if (!localStorage.getItem("token")) return undefined;
     let active = true;
-    apiRequest("/api/cart")
-      .then(({ items }) => {
-        if (active) setCart(items);
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError.message || "Unable to load your cart.");
-      })
-      .finally(() => {
+    const loadCheckoutItems = async () => {
+      try {
+        if (hasBuyNow) {
+          const { product } = await apiRequest(`/api/products/${buyNowProductId}`);
+          if (buyNowQuantity > Number(product.quantity)) {
+            throw new Error("Requested quantity exceeds available stock.");
+          }
+          if (active) {
+            setCart([{
+              product_id: product.id,
+              name: product.name,
+              price: product.price,
+              unit: product.unit,
+              quantity: buyNowQuantity
+            }]);
+          }
+        } else {
+          const { items } = await apiRequest("/api/cart");
+          if (active) setCart(items);
+        }
+      } catch (requestError) {
+        if (active) setError(requestError.message || "Unable to load checkout items.");
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    };
+    loadCheckoutItems();
     return () => {
       active = false;
+    };
+  }, [buyNowProductId, buyNowQuantity, hasBuyNow]);
+
+  useEffect(() => {
+    const refreshAddress = () => {
+      setShippingAddress(getStoredUser()?.address || "");
+    };
+    window.addEventListener("profile-change", refreshAddress);
+    window.addEventListener("auth-change", refreshAddress);
+    return () => {
+      window.removeEventListener("profile-change", refreshAddress);
+      window.removeEventListener("auth-change", refreshAddress);
     };
   }, []);
 
@@ -43,9 +79,18 @@ function Checkout() {
     setError("");
     setSubmitting(true);
     try {
+      const body = {
+        shipping_address: shippingAddress,
+        payment_method: paymentMethod
+      };
+      if (hasBuyNow) {
+        body.buy_now = true;
+        body.product_id = buyNowProductId;
+        body.quantity = buyNowQuantity;
+      }
       const result = await apiRequest("/api/orders", {
         method: "POST",
-        body: { shipping_address: shippingAddress, payment_method: paymentMethod }
+        body
       });
       navigate(role === "farmer" ? "/farmer#farmer-orders" : "/customer#orders", {
         replace: true,

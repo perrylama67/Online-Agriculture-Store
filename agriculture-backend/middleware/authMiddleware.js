@@ -21,12 +21,15 @@ export async function authenticateToken(req, res, next) {
         }
 
         const [users] = await db.promise().execute(
-            "SELECT id, name, email, role FROM users WHERE id = ?",
+            "SELECT id, name, email, role, is_active FROM users WHERE id = ?",
             [payload.id]
         );
 
         if (users.length === 0) {
             return res.status(401).json({ message: "Invalid or expired token." });
+        }
+        if (Number(users[0].is_active) !== 1) {
+            return res.status(401).json({ message: "Your account is inactive." });
         }
 
         req.user = users[0];

@@ -1,14 +1,20 @@
 
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { API_BASE_URL } from "../api.js";
+import NepalAddressFields from "../components/NepalAddressFields.jsx";
 import ProfileAvatar from "../components/ProfileAvatar.jsx";
 
 function Register() {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     name: "",
     email: "",
     phone: "",
-    address: "",
+    province: "",
+    district: "",
+    municipality: "",
+    ward_number: "",
     age: "",
     password: "",
     confirmPassword: "",
@@ -18,12 +24,10 @@ function Register() {
   });
 
   const [errors, setErrors] = useState({});
-  const [success, setSuccess] = useState("");
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
   const [profilePicture, setProfilePicture] = useState(null);
   const [profilePicturePreview, setProfilePicturePreview] = useState("");
-  const [registeredProfilePicture, setRegisteredProfilePicture] = useState(null);
   const profilePictureInput = useRef(null);
 
   useEffect(() => {
@@ -47,7 +51,6 @@ function Register() {
       [name]: "",
     }));
 
-    setSuccess("");
     setServerError("");
   };
 
@@ -124,11 +127,17 @@ function Register() {
       newErrors.phone = "Enter a valid 10-digit Nepal mobile number";
     }
 
-    // Address validation
-    if (!formData.address.trim()) {
-      newErrors.address = "Address is required";
-    } else if (formData.address.trim().length < 5) {
-      newErrors.address = "Address must be at least 5 characters";
+    if (!formData.province) {
+      newErrors.province = "Please select a province";
+    }
+    if (!formData.district) {
+      newErrors.district = "Please select a district";
+    }
+    if (!formData.municipality) {
+      newErrors.municipality = "Please select a municipality";
+    }
+    if (!formData.ward_number) {
+      newErrors.ward_number = "Please select a ward number";
     }
 
     // Age validation
@@ -187,7 +196,6 @@ function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setSuccess("");
     setServerError("");
 
     const validationErrors = validateForm();
@@ -205,7 +213,10 @@ function Register() {
       requestBody.append("name", formData.name.trim());
       requestBody.append("email", formData.email.trim().toLowerCase());
       requestBody.append("phone", formData.phone.replace(/[\s-]/g, ""));
-      requestBody.append("address", formData.address.trim());
+      requestBody.append("province", formData.province);
+      requestBody.append("district", formData.district);
+      requestBody.append("municipality", formData.municipality);
+      requestBody.append("ward_number", formData.ward_number);
       requestBody.append("age", String(Number(formData.age)));
       requestBody.append("password", formData.password);
       requestBody.append("confirmPassword", formData.confirmPassword);
@@ -230,32 +241,12 @@ function Register() {
         );
       }
 
-      // Show success only after backend confirms registration
-      setSuccess(
-        data.message || "Your account has been created successfully!"
-      );
-      setRegisteredProfilePicture(data.profile_picture || null);
-
-      // Clear form after successful registration
-      setFormData({
-        name: "",
-        email: "",
-        phone: "",
-        address: "",
-        age: "",
-        password: "",
-        confirmPassword: "",
-        gender: "",
-        role: "",
-        terms: false,
+      navigate("/login", {
+        state: {
+          registrationSuccess:
+            data.message || "Registration completed successfully. Please log in.",
+        },
       });
-      setProfilePicture(null);
-      setProfilePicturePreview("");
-      if (profilePictureInput.current) {
-        profilePictureInput.current.value = "";
-      }
-
-      setErrors({});
     } catch (error) {
       setServerError(
         error.message === "Failed to fetch"
@@ -398,24 +389,23 @@ function Register() {
             </div>
           </div>
 
-          {/* Address */}
           <div className="mb-5">
-            <label className={labelStyle}>
-              Address *
-            </label>
-
-            <textarea
-              name="address"
-              value={formData.address}
-              onChange={handleChange}
-              placeholder="Enter your full address (city, district, province)"
-              rows="3"
-              className={inputStyle}
+            <NepalAddressFields
+              idPrefix="registration-address"
+              value={formData}
+              onChange={(addressFields) => {
+                setFormData((previous) => ({ ...previous, ...addressFields }));
+                setServerError("");
+                setErrors((previous) => ({
+                  ...previous,
+                  province: "",
+                  district: "",
+                  municipality: "",
+                  ward_number: "",
+                }));
+              }}
+              errors={errors}
             />
-
-            {errors.address && (
-              <p className={errorStyle}>{errors.address}</p>
-            )}
           </div>
 
           {/* Age and Gender */}
@@ -560,18 +550,6 @@ function Register() {
               <p className={errorStyle}>{errors.terms}</p>
             )}
           </div>
-
-          {/* Success Message */}
-          {success && (
-            <div className="mb-5 flex items-center justify-center gap-4 rounded-lg border border-green-300 bg-green-100 p-4 text-green-800">
-              <ProfileAvatar
-                src={registeredProfilePicture}
-                alt="Registered profile picture"
-                className="h-14 w-14 border-2 border-white shadow"
-              />
-              <p>{success}</p>
-            </div>
-          )}
 
           {/* Backend Error Message */}
           {serverError && (

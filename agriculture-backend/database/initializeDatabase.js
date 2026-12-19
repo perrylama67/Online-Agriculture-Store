@@ -74,6 +74,49 @@ async function ensureProfilePictureColumn() {
     }
 }
 
+async function ensureUserActiveColumn() {
+    const [columns] = await db.promise().query(
+        "SHOW COLUMNS FROM users LIKE 'is_active'"
+    );
+
+    if (columns.length === 0) {
+        await db.promise().query(
+            "ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1"
+        );
+    }
+}
+
+async function ensureNepalAddressSchema() {
+    const columns = [
+        ["users", "address_line", "TEXT NULL"],
+        ["users", "province", "VARCHAR(100) NULL"],
+        ["users", "district", "VARCHAR(100) NULL"],
+        ["users", "municipality", "VARCHAR(200) NULL"],
+        ["users", "ward_number", "INT NULL"],
+        ["profile_update_requests", "requested_address_line", "TEXT NULL"],
+        ["profile_update_requests", "requested_province", "VARCHAR(100) NULL"],
+        ["profile_update_requests", "requested_district", "VARCHAR(100) NULL"],
+        ["profile_update_requests", "requested_municipality", "VARCHAR(200) NULL"],
+        ["profile_update_requests", "requested_ward_number", "INT NULL"]
+    ];
+
+    for (const [table, name, definition] of columns) {
+        const [existing] = await db.promise().execute(
+            `SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = ?
+               AND COLUMN_NAME = ?`,
+            [table, name]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE \`${table}\` ADD COLUMN \`${name}\` ${definition}`
+            );
+        }
+    }
+}
+
 async function ensureProductApprovalSchema() {
     const columns = [
         ["approval_status", "ENUM('Pending', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending'"],
@@ -174,6 +217,8 @@ export async function initializeDatabase() {
 
     await ensureRoleColumn();
     await ensureProfilePictureColumn();
+    await ensureUserActiveColumn();
+    await ensureNepalAddressSchema();
     await ensureProductApprovalSchema();
     await ensureAdminAccount();
     console.log("Database initialization complete.");
