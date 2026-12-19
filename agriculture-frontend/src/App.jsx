@@ -1,6 +1,6 @@
 
 import { useEffect } from "react";
-import { Routes, Route, useLocation } from "react-router";
+import { Link, Routes, Route, useLocation } from "react-router";
 
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -33,6 +33,7 @@ import CustomerPageLayout from "./customer/CustomerPageLayout";
 import FarmerDashboard from "./farmer/FarmerDashboard";
 import AddProduct from "./farmer/AddProduct"
 import FarmerPageLayout from "./farmer/FarmerPageLayout";
+import TransactionHistory from "./farmer/TransactionHistory.jsx";
 
 const CUSTOMER_ROLES = ["CUSTOMER", "USER"];
 const FARMER_ROLES = ["FARMER"];
@@ -87,6 +88,25 @@ function App() {
             }
           />
           <Route path="/farmer" element={<AuthenticatedRoute allowedRoles={FARMER_ROLES}><FarmerDashboard /></AuthenticatedRoute>} />
+          <Route
+            path="/farmer/transactions"
+            element={
+              <AuthenticatedRoute allowedRoles={FARMER_ROLES}>
+                <FarmerPageLayout>
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-bold text-green-950 sm:text-3xl">Transaction History</h1>
+                    <Link
+                      to="/farmer"
+                      className="rounded-lg border border-green-700 bg-white px-4 py-2 font-semibold text-green-800 transition hover:bg-green-50"
+                    >
+                      ← Back to Dashboard
+                    </Link>
+                  </div>
+                  <TransactionHistory showTitle={false} />
+                </FarmerPageLayout>
+              </AuthenticatedRoute>
+            }
+          />
           <Route path="/farmer/checkout" element={<AuthenticatedRoute allowedRoles={FARMER_ROLES}><FarmerPageLayout><Checkout /></FarmerPageLayout></AuthenticatedRoute>} />
           <Route path="/farmer/products" element={<AuthenticatedRoute allowedRoles={FARMER_ROLES}><FarmerDashboard /></AuthenticatedRoute>} />
           <Route path="/farmer/cart" element={<AuthenticatedRoute allowedRoles={FARMER_ROLES}><FarmerDashboard /></AuthenticatedRoute>} />

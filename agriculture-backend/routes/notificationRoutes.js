@@ -7,7 +7,7 @@ const router = express.Router();
 router.get("/notifications", authenticateToken, async (req, res) => {
     try {
         const [notifications] = await db.promise().execute(
-            `SELECT id, message, is_read, created_at
+            `SELECT id, title, message, order_id, product_id, is_read, created_at
              FROM notifications
              WHERE user_id = ?
              ORDER BY created_at DESC, id DESC

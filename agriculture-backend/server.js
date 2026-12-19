@@ -15,6 +15,7 @@ import commerceRoutes from "./routes/commerceRoutes.js";
 import farmerRoutes from "./routes/farmerRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
+import ratingRoutes from "./routes/ratingRoutes.js";
 
 const app = express();
 const backendDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -67,6 +68,7 @@ app.use("/api", commerceRoutes);
 app.use("/api/farmer", farmerRoutes);
 app.use("/api", notificationRoutes);
 app.use("/api", contactRoutes);
+app.use("/api", ratingRoutes);
 app.use("/api/admin", adminRoutes);
 
 const startServer = async () => {

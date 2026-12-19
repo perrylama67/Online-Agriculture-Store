@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { apiRequest, getProductImageUrl, getStoredUser } from "../api.js";
 import Sidebar from "./SideBar";
+import { FiTrendingUp } from "react-icons/fi";
 
 const money = (amount) => `Rs. ${Number(amount || 0).toLocaleString("en-IN")}`;
 
@@ -114,10 +115,6 @@ function FarmerDashboard() {
     };
   }, [loadCart, loadNotifications, loadOrders, loadOverview]);
 
-  const weeklyTotal = useMemo(
-    () => (overview?.weeklySales || []).reduce((total, day) => total + day.sold + day.received, 0),
-    [overview]
-  );
   const pendingProducts = (overview?.products || []).filter(
     (product) => product.approval_status === "Pending"
   );
@@ -214,6 +211,9 @@ function FarmerDashboard() {
         body: { status, ...options }
       });
       await Promise.all([loadOrders(), loadOverview(), loadNotifications()]);
+      if (status === "Completed") {
+        window.dispatchEvent(new Event("notifications-change"));
+      }
       setNotice(status === "Completed"
         ? `Order #${orderId}: Product Sold Successfully.`
         : `Order #${orderId} updated to ${status}.`);
@@ -231,9 +231,7 @@ function FarmerDashboard() {
 
   const cards = [
     { label: "Sales this month", value: loading ? "…" : money(overview?.monthlySales) },
-    { label: "Income received", value: loading ? "…" : money(overview?.incomeReceived) },
-    { label: "Payments pending", value: loading ? "…" : money(overview?.paymentsPending) },
-    { label: "Low stock items", value: loading ? "…" : overview?.lowStockItems ?? "—" }
+    { label: "Income received", value: loading ? "…" : money(overview?.incomeReceived) }
   ];
 
   return (
@@ -259,52 +257,19 @@ function FarmerDashboard() {
               <p className="mt-2 text-2xl font-bold">{card.value}</p>
             </div>
           ))}
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <Card title="Sales and income" subtitle="Recorded order totals for the last seven days">
-              {weeklyTotal === 0 ? (
-                <p className="py-10 text-center text-sm text-gray-500">No sales recorded in the last seven days.</p>
-              ) : (
-                <div className="flex h-48 items-end gap-3">
-                  {(overview?.weeklySales || []).map((day) => {
-                    const maxValue = Math.max(...overview.weeklySales.map((item) => item.sold + item.received), 1);
-                    return (
-                      <div key={day.day} className="flex flex-1 flex-col items-center gap-1">
-                        <div className="flex h-40 w-full items-end gap-1">
-                          <div
-                            className="w-1/2 rounded-t bg-green-700"
-                            style={{ height: `${(day.sold / maxValue) * 100}%` }}
-                            title={`Sales: ${money(day.sold)}`}
-                          />
-                          <div
-                            className="w-1/2 rounded-t bg-amber-500"
-                            style={{ height: `${(day.received / maxValue) * 100}%` }}
-                            title={`Payments received: ${money(day.received)}`}
-                          />
-                        </div>
-                        <span className="text-xs text-gray-600">{day.day}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {weeklyTotal > 0 && (
-                <div className="mt-3 flex gap-5 text-sm text-gray-600">
-                  <span><span className="mr-2 inline-block h-3 w-3 rounded bg-green-700" />Sales</span>
-                  <span><span className="mr-2 inline-block h-3 w-3 rounded bg-amber-500" />Paid</span>
-                </div>
-              )}
-            </Card>
-          </div>
-
-          <Card title="Payments" subtitle="Payment records created from customer orders">
-            <p className="text-sm text-gray-600">
-              Farmers can confirm Cash at Pickup only after receiving payment. Other payment types must already be verified before an order can be completed.
-            </p>
-            {errors.overview && <p role="alert" className="mt-3 text-sm text-red-700">{errors.overview}</p>}
-          </Card>
+          <Link
+            to="/farmer/transactions"
+            aria-label="Open Transaction History"
+            className="group flex w-fit items-center gap-3 justify-self-end rounded-xl border border-green-700 bg-green-700 px-4 py-3 text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-green-800 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-700 focus-visible:ring-offset-2 active:scale-[0.99] sm:col-span-2 xl:col-span-2"
+          >
+            <span className="flex items-center gap-3">
+              <span className="rounded-lg bg-white/15 p-2">
+                <FiTrendingUp aria-hidden="true" className="h-4 w-4" />
+              </span>
+              <span className="text-sm font-bold sm:text-base">Transaction History</span>
+            </span>
+            <span aria-hidden="true" className="text-xl font-bold transition-transform duration-200 group-hover:translate-x-1">→</span>
+          </Link>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
@@ -586,7 +551,8 @@ function FarmerDashboard() {
             <ul className="space-y-2">
               {notifications.map((item) => (
                 <li key={item.id} className={`rounded-lg p-3 text-sm ${item.is_read ? "bg-gray-50" : "bg-green-50"}`}>
-                  <p>{item.message}</p>
+                  {item.title && <p className="font-semibold text-green-950">{item.title}</p>}
+                  <p className={item.title ? "mt-1" : undefined}>{item.message}</p>
                   <time className="mt-1 block text-xs text-gray-500">{new Date(item.created_at).toLocaleString()}</time>
                 </li>
               ))}

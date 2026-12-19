@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import {
   apiRequest,
@@ -22,6 +22,16 @@ function Customer() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [operationError, setOperationError] = useState("");
+  const [ratingInvitation, setRatingInvitation] = useState(null);
+  const [ratingQueue, setRatingQueue] = useState([]);
+  const [ratingIndex, setRatingIndex] = useState(0);
+  const [ratingFlowStage, setRatingFlowStage] = useState("");
+  const [selectedRating, setSelectedRating] = useState(0);
+  const [reviewText, setReviewText] = useState("");
+  const [ratingError, setRatingError] = useState("");
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
+  const [ratingPromptError, setRatingPromptError] = useState("");
+  const ratingDialogRef = useRef(null);
   const location = useLocation();
 
   const loadProducts = useCallback(async (term = "") => {
@@ -29,6 +39,7 @@ function Customer() {
     const result = await apiRequest(`/api/products${query}`);
     setProducts(result.products);
     setLoadErrors((previous) => ({ ...previous, products: "" }));
+    return result;
   }, []);
 
   const loadCart = useCallback(async () => {
@@ -72,6 +83,166 @@ function Customer() {
       }));
     }
   }, [loadRecommendations]);
+
+  const closeRatingFlow = useCallback(() => {
+    if (ratingSubmitting) return;
+    setRatingFlowStage("");
+    setRatingInvitation(null);
+    setRatingQueue([]);
+    setRatingIndex(0);
+    setRatingError("");
+  }, [ratingSubmitting]);
+
+  const beginRating = useCallback((items) => {
+    if (!items.length) return;
+    setRatingQueue(items);
+    setRatingIndex(0);
+    setSelectedRating(Number(items[0].rating) || 0);
+    setReviewText(items[0].comment || "");
+    setRatingError("");
+    setRatingFlowStage("rating");
+  }, []);
+
+  const startRatingFromOrder = useCallback((order, item) => {
+    beginRating([{
+      orderId: order.id,
+      orderItemId: item.id,
+      productId: item.product_id,
+      productName: item.name,
+      productImage: item.image,
+      farmerName: item.farmer_name,
+      quantity: item.quantity,
+      unit: item.unit,
+      rating: item.review?.rating || 0,
+      comment: item.review?.comment || ""
+    }]);
+  }, [beginRating]);
+
+  useEffect(() => {
+    if (ratingFlowStage) return undefined;
+    let active = true;
+    const checkForInvitation = async () => {
+      try {
+        const { invitation } = await apiRequest(
+          "/api/customer/rating-invitations/next"
+        );
+        if (active && invitation?.items?.length) {
+          setRatingInvitation(invitation);
+          setRatingQueue(invitation.items.map((item) => ({
+            orderId: invitation.orderId,
+            orderItemId: item.order_item_id,
+            productId: item.product_id,
+            productName: item.product_name,
+            productImage: item.product_image,
+            farmerName: item.farmer_name,
+            quantity: item.quantity,
+            unit: item.unit,
+            rating: 0,
+            comment: ""
+          })));
+          setRatingFlowStage("invitation");
+          setRatingPromptError("");
+          void refreshRecommendations();
+        }
+      } catch (error) {
+        if (active) {
+          setRatingPromptError(error.message || "Unable to check for completed purchases to rate.");
+        }
+      }
+    };
+    checkForInvitation();
+    const interval = window.setInterval(checkForInvitation, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [ratingFlowStage, refreshRecommendations]);
+
+  useEffect(() => {
+    if (!ratingFlowStage) return undefined;
+    const focusableElements = () => ratingDialogRef.current?.querySelectorAll(
+      'button:not([disabled]), textarea:not([disabled])'
+    ) || [];
+    focusableElements()[0]?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !ratingSubmitting) {
+        event.preventDefault();
+        closeRatingFlow();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const elements = [...focusableElements()];
+      if (!elements.length) return;
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [closeRatingFlow, ratingFlowStage, ratingSubmitting]);
+
+  const advanceRatingQueue = useCallback(() => {
+    const nextIndex = ratingIndex + 1;
+    if (nextIndex >= ratingQueue.length) {
+      closeRatingFlow();
+      return;
+    }
+    const nextItem = ratingQueue[nextIndex];
+    setRatingIndex(nextIndex);
+    setSelectedRating(Number(nextItem.rating) || 0);
+    setReviewText(nextItem.comment || "");
+    setRatingError("");
+    setRatingFlowStage("rating");
+  }, [closeRatingFlow, ratingIndex, ratingQueue]);
+
+  const submitRating = async () => {
+    const item = ratingQueue[ratingIndex];
+    if (!item || !selectedRating || ratingSubmitting) return;
+    setRatingSubmitting(true);
+    setRatingError("");
+    try {
+      const { review } = await apiRequest("/api/ratings", {
+        method: "POST",
+        body: {
+          orderItemId: item.orderItemId,
+          rating: selectedRating,
+          comment: reviewText
+        }
+      });
+      setRatingQueue((previous) => previous.map((entry, index) =>
+        index === ratingIndex
+          ? { ...entry, rating: review.rating, comment: review.comment || "" }
+          : entry
+      ));
+      setOrders((previous) => previous.map((order) => order.id !== item.orderId
+        ? order
+        : {
+          ...order,
+          items: order.items.map((orderItem) => orderItem.id !== item.orderItemId
+            ? orderItem
+            : {
+              ...orderItem,
+              review: {
+                id: review.id,
+                rating: Number(review.rating),
+                comment: review.comment || ""
+              }
+            })
+        }));
+      setRatingFlowStage("thank-you");
+      void refreshRecommendations();
+    } catch (error) {
+      setRatingError(error.message || "Unable to submit your rating. Please try again.");
+    } finally {
+      setRatingSubmitting(false);
+    }
+  };
 
   const refreshUser = useCallback(() => {
     getStoredUser();
@@ -134,6 +305,9 @@ function Customer() {
   useEffect(() => {
     let active = true;
     loadProducts(search)
+      .then(({ searchTracked }) => {
+        if (active && searchTracked) void refreshRecommendations();
+      })
       .catch((error) => {
         if (active) setLoadErrors((previous) => ({
           ...previous,
@@ -146,7 +320,7 @@ function Customer() {
     return () => {
       active = false;
     };
-  }, [search, loadProducts]);
+  }, [search, loadProducts, refreshRecommendations]);
 
   const cartCount = useMemo(
     () => cart.reduce((total, item) => total + Number(item.quantity), 0),
@@ -179,6 +353,7 @@ function Customer() {
         body: { productId: product.id, quantity: 1 }
       });
       await loadCart();
+      await refreshRecommendations();
       setNotice(`${product.name} added to your cart.`);
     } catch (error) {
       setOperationError(error.message || "Unable to add this product to your cart.");
@@ -190,6 +365,7 @@ function Customer() {
     try {
       await apiRequest(`/api/cart/items/${productId}`, { method: "DELETE" });
       await loadCart();
+      await refreshRecommendations();
     } catch (error) {
       setOperationError(error.message || "Unable to remove this product.");
     }
@@ -200,6 +376,7 @@ function Customer() {
     try {
       await apiRequest("/api/cart", { method: "DELETE" });
       setCart([]);
+      await refreshRecommendations();
     } catch (error) {
       setOperationError(error.message || "Unable to clear your cart.");
     }
@@ -227,6 +404,11 @@ function Customer() {
         <div className="p-4">
           <h3 className="font-bold text-gray-800">{product.name}</h3>
           {showCategory && <p className="mt-1 text-sm text-gray-500">{product.category}</p>}
+          {Number(product.rating_count) > 0 && (
+            <p className="mt-1 text-sm text-amber-700">
+              ★ {Number(product.average_rating).toFixed(1)} · {Number(product.rating_count)} rating{Number(product.rating_count) === 1 ? "" : "s"}
+            </p>
+          )}
           <p className="my-2 text-lg font-semibold text-green-700">
             Rs. {Number(product.price).toLocaleString()}/{product.unit}
           </p>
@@ -408,7 +590,34 @@ function Customer() {
                 {orders.map((order) => (
                   <tr key={order.id} className="border-b">
                     <td className="p-3">#{order.id}</td>
-                    <td className="p-3">{order.items.map((item) => `${item.name} (${item.quantity} ${item.unit})`).join(", ")}</td>
+                    <td className="p-3">
+                      <div className="space-y-2">
+                        {order.items.map((item) => (
+                          <div key={item.id} className="flex flex-wrap items-center gap-2">
+                            <span>{item.name} ({item.quantity} {item.unit})</span>
+                            {order.status === "Completed" && order.payment?.status === "Paid" && (
+                              item.review ? (
+                                <button
+                                  type="button"
+                                  onClick={() => startRatingFromOrder(order, item)}
+                                  className="rounded-md px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                                >
+                                  ⭐ Your Rating: {item.review.rating}/5 · Edit
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => startRatingFromOrder(order, item)}
+                                  className="rounded-md px-2 py-1 text-xs font-semibold text-green-800 hover:bg-green-50"
+                                >
+                                  ⭐ Rate Product
+                                </button>
+                              )
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </td>
                     <td className="p-3">Rs. {Number(order.total_amount).toLocaleString()}</td>
                     <td className="p-3">{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
                     <td className="p-3">{order.payment?.status || "Pending"}</td>
@@ -461,8 +670,166 @@ function Customer() {
 
         <section id="about" className="mb-8 scroll-mt-4 rounded-xl bg-white shadow-sm"><About /></section>
         <section id="contact" className="mb-8 scroll-mt-4 rounded-xl bg-white shadow-sm"><Contact /></section>
+        {ratingPromptError && (
+          <p role="alert" className="mb-4 rounded-lg bg-red-100 p-3 text-red-800">
+            {ratingPromptError}
+          </p>
+        )}
         <footer className="mt-8 py-5 text-center text-gray-500">© 2026 AgriStore. All Rights Reserved.</footer>
       </main>
+      {ratingFlowStage && (
+        <div
+          className="rating-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !ratingSubmitting) closeRatingFlow();
+          }}
+        >
+          <section
+            ref={ratingDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rating-dialog-title"
+            key={`${ratingFlowStage}-${ratingIndex}`}
+            className="rating-modal-panel max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl sm:p-8"
+          >
+            {ratingFlowStage === "invitation" && (
+              <>
+                <h2 id="rating-dialog-title" className="text-2xl font-bold text-green-950">
+                  ⭐ Rate Your Purchase
+                </h2>
+                <p className="mt-4 leading-relaxed text-gray-700">
+                  Thank you for purchasing from our Agriculture Store! 🌱 Would you like to rate the products you purchased?
+                  Your feedback helps other customers discover quality agricultural products and helps us improve your future product recommendations.
+                </p>
+                <p className="mt-3 text-sm text-gray-600">Order #{ratingInvitation?.orderId} · {ratingQueue.length} product{ratingQueue.length === 1 ? "" : "s"}</p>
+                <div className="mt-7 flex flex-col-reverse justify-end gap-3 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={closeRatingFlow}
+                    className="rounded-lg border border-gray-300 px-5 py-3 font-semibold text-gray-700 hover:bg-gray-50"
+                  >
+                    No, Maybe Later
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRatingIndex(0);
+                      setSelectedRating(Number(ratingQueue[0]?.rating) || 0);
+                      setReviewText(ratingQueue[0]?.comment || "");
+                      setRatingFlowStage("rating");
+                    }}
+                    className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800"
+                  >
+                    Yes, Rate Products ⭐
+                  </button>
+                </div>
+              </>
+            )}
+            {ratingFlowStage === "rating" && ratingQueue[ratingIndex] && (
+              <>
+                <div className="flex items-start gap-4">
+                  {ratingQueue[ratingIndex].productImage ? (
+                    <img
+                      src={getProductImageUrl(ratingQueue[ratingIndex].productImage)}
+                      alt=""
+                      className="h-20 w-20 rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-20 w-20 items-center justify-center rounded-xl bg-green-50 text-3xl" aria-hidden="true">🌱</div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <h2 id="rating-dialog-title" className="text-2xl font-bold text-green-950">Rate Your Product</h2>
+                    <p className="mt-1 font-semibold text-gray-800">{ratingQueue[ratingIndex].productName}</p>
+                    <p className="text-sm text-gray-600">Farmer: {ratingQueue[ratingIndex].farmerName}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close rating"
+                    onClick={closeRatingFlow}
+                    className="text-2xl leading-none text-gray-500 hover:text-gray-800"
+                  >
+                    ×
+                  </button>
+                </div>
+                {ratingQueue.length > 1 && (
+                  <p className="mt-4 text-sm font-medium text-gray-600">
+                    Product {ratingIndex + 1} of {ratingQueue.length} · Order #{ratingQueue[ratingIndex].orderId}
+                  </p>
+                )}
+                <fieldset className="mt-6">
+                  <legend className="font-semibold text-gray-800">How would you rate this product?</legend>
+                  <div className="mt-2 flex gap-1" role="group" aria-label="Choose a rating from 1 to 5 stars">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-label={`${value} star${value === 1 ? "" : "s"}`}
+                        aria-pressed={selectedRating === value}
+                        onClick={() => setSelectedRating(value)}
+                        className={`text-4xl leading-none transition hover:scale-110 ${value <= selectedRating ? "text-amber-400" : "text-gray-300"}`}
+                      >
+                        {value <= selectedRating ? "★" : "☆"}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1 min-h-5 text-sm text-gray-600" aria-live="polite">
+                    {["", "Poor", "Fair", "Good", "Very Good", "Excellent"][selectedRating]}
+                  </p>
+                </fieldset>
+                <label htmlFor="product-review" className="mt-4 block font-semibold text-gray-800">
+                  Optional Review
+                </label>
+                <textarea
+                  id="product-review"
+                  value={reviewText}
+                  onChange={(event) => setReviewText(event.target.value)}
+                  maxLength={2000}
+                  rows={4}
+                  placeholder="Share your experience with this product..."
+                  className="mt-2 w-full resize-y rounded-lg border border-gray-300 p-3 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                />
+                {ratingError && <p role="alert" className="mt-3 rounded-lg bg-red-100 p-3 text-sm text-red-800">{ratingError}</p>}
+                <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={advanceRatingQueue}
+                    disabled={ratingSubmitting}
+                    className="rounded-lg border border-gray-300 px-5 py-3 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                  >
+                    Skip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={submitRating}
+                    disabled={!selectedRating || ratingSubmitting}
+                    className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {ratingSubmitting ? "Submitting..." : "Submit Rating"}
+                  </button>
+                </div>
+              </>
+            )}
+            {ratingFlowStage === "thank-you" && (
+              <div className="text-center">
+                <h2 id="rating-dialog-title" className="text-2xl font-bold text-green-950">
+                  ✅ Thank You for Your Feedback!
+                </h2>
+                <p className="mt-4 leading-relaxed text-gray-700">
+                  Your rating has been submitted successfully! 🌱 Thank you for helping us improve our Agriculture Store.
+                  Your feedback helps other customers discover better products and contributes to more personalized recommendations.
+                </p>
+                <button
+                  type="button"
+                  onClick={advanceRatingQueue}
+                  className="mt-7 rounded-lg bg-green-700 px-6 py-3 font-semibold text-white hover:bg-green-800"
+                >
+                  Done
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </CustomerPageLayout>
   );
 }

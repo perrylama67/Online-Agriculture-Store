@@ -1,6 +1,11 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import db from "../config/db.js";
-import { authenticateToken, requireRoles } from "../middleware/authMiddleware.js";
+import {
+    authenticateToken,
+    optionalAuthenticateToken,
+    requireRoles
+} from "../middleware/authMiddleware.js";
 import {
     parseProductImage,
     removeProductImage,
@@ -13,6 +18,71 @@ const availableProductFilter = `
     AND product.quantity > 0
     AND product.stockStatus <> 'Out of Stock'
 `;
+const searchRetentionMs = 24 * 60 * 60 * 1000;
+const searchRetentionDays = 180;
+const searchDeduplicationMinutes = 15;
+let lastSearchCleanupAt = 0;
+const viewRetentionDays = 180;
+const viewDeduplicationMinutes = 30;
+let lastViewCleanupAt = 0;
+
+function normalizeSearchQuery(value) {
+    return String(value || "")
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 255);
+}
+
+async function recordSearchEvent(userId, query, productId, category) {
+    const identity = `${query}|${productId || ""}|${category || ""}`;
+    const queryHash = createHash("sha256").update(identity).digest("hex");
+    const searchBucket = Math.floor(
+        Date.now() / (searchDeduplicationMinutes * 60 * 1000)
+    );
+
+    await db.promise().execute(
+        `INSERT INTO search_events
+            (customer_id, product_id, category, normalized_query, query_hash, search_bucket)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
+        [userId, productId, category, query, queryHash, searchBucket]
+    );
+
+    const now = Date.now();
+    if (now - lastSearchCleanupAt >= searchRetentionMs) {
+        await db.promise().execute(
+            `DELETE FROM search_events
+             WHERE searched_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)`,
+            [searchRetentionDays]
+        );
+        lastSearchCleanupAt = now;
+    }
+}
+
+async function recordProductView(userId, productId) {
+    const viewBucket = Math.floor(
+        Date.now() / (viewDeduplicationMinutes * 60 * 1000)
+    );
+    await db.promise().execute(
+        `INSERT INTO product_view_events (customer_id, product_id, view_bucket)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
+        [userId, productId, viewBucket]
+    );
+
+    const now = Date.now();
+    if (now - lastViewCleanupAt >= searchRetentionMs) {
+        await db.promise().execute(
+            `DELETE FROM product_view_events
+             WHERE viewed_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)`,
+            [viewRetentionDays]
+        );
+        lastViewCleanupAt = now;
+    }
+}
 
 function parseProductFields(body) {
     const name = typeof body.name === "string" ? body.name.trim() : "";
@@ -78,7 +148,7 @@ router.get("/products/categories", async (req, res) => {
     }
 });
 
-router.get("/products", async (req, res) => {
+router.get("/products", optionalAuthenticateToken, async (req, res) => {
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const category = typeof req.query.category === "string" ? req.query.category.trim() : "";
     const conditions = [availableProductFilter];
@@ -95,6 +165,7 @@ router.get("/products", async (req, res) => {
     }
 
     try {
+        let searchTracked = false;
         const [products] = await db.promise().execute(
             `SELECT product.id, product.farmer_id, product.name, product.category,
                     product.price, product.quantity, product.unit, product.description,
@@ -109,13 +180,48 @@ router.get("/products", async (req, res) => {
              ORDER BY product.created_at DESC, product.id DESC`,
             parameters
         );
-        return res.json({ products });
+
+        const role = String(req.user?.role || "").toLowerCase();
+        if (["customer", "user"].includes(role)) {
+            const normalizedSearch = normalizeSearchQuery(search);
+            const normalizedCategory = normalizeSearchQuery(category);
+            const productMatch = normalizedSearch
+                ? products.find((product) =>
+                    normalizeSearchQuery(product.name) === normalizedSearch
+                )
+                : null;
+            const searchedCategory = normalizedSearch
+                ? products.find((product) =>
+                    normalizeSearchQuery(product.category) === normalizedSearch
+                )?.category
+                : null;
+            const matchedCategory = productMatch?.category ||
+                searchedCategory ||
+                (normalizedCategory
+                    ? products.find((product) =>
+                        normalizeSearchQuery(product.category) === normalizedCategory
+                    )?.category
+                    : null);
+            const normalizedQuery = normalizedSearch || normalizedCategory;
+
+            if (normalizedQuery && (productMatch || matchedCategory)) {
+                await recordSearchEvent(
+                    req.user.id,
+                    normalizedQuery,
+                    productMatch?.id || null,
+                    matchedCategory || null
+                );
+                searchTracked = true;
+            }
+        }
+
+        return res.json({ products, searchTracked });
     } catch (error) {
         return handleProductError(res, error, "load products");
     }
 });
 
-router.get("/products/:id", async (req, res) => {
+router.get("/products/:id", optionalAuthenticateToken, async (req, res) => {
     const productId = Number(req.params.id);
     if (!Number.isSafeInteger(productId) || productId < 1) {
         return res.status(400).json({ message: "Invalid product ID." });
@@ -137,6 +243,13 @@ router.get("/products/:id", async (req, res) => {
         );
         if (products.length === 0) {
             return res.status(404).json({ message: "Product not found." });
+        }
+        if (["customer", "user"].includes(String(req.user?.role || "").toLowerCase())) {
+            try {
+                await recordProductView(req.user.id, productId);
+            } catch (trackingError) {
+                console.error("Product view tracking failed:", trackingError.message);
+            }
         }
         return res.json({ product: products[0] });
     } catch (error) {

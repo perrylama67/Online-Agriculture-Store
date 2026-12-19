@@ -8,6 +8,8 @@ import createOrdersTable from "../Tables/orders.js";
 import createOrderItemsTable from "../Tables/orderItems.js";
 import createPaymentsTable from "../Tables/payments.js";
 import createReviewsTable from "../Tables/reviews.js";
+import createSearchEventsTable from "../Tables/searchEvents.js";
+import createProductViewEventsTable from "../Tables/productViewEvents.js";
 import createNotificationsTable from "../Tables/notifications.js";
 import createDeliveriesTable from "../Tables/deliveries.js";
 import createProfileUpdateRequestsTable from "../Tables/ProfileUpdateRequestTable.js";
@@ -22,6 +24,8 @@ const tables = [
     createOrderItemsTable,
     createPaymentsTable,
     createReviewsTable,
+    createSearchEventsTable,
+    createProductViewEventsTable,
     createNotificationsTable,
     createDeliveriesTable,
     createProfileUpdateRequestsTable,
@@ -166,6 +170,198 @@ async function ensureProductApprovalSchema() {
     }
 }
 
+async function ensureNotificationMetadataSchema() {
+    const columns = [
+        ["title", "VARCHAR(150) NULL"],
+        ["order_id", "INT NULL"],
+        ["product_id", "INT NULL"]
+    ];
+    for (const [name, definition] of columns) {
+        const [existing] = await db.promise().execute(
+            `SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'notifications'
+               AND COLUMN_NAME = ?`,
+            [name]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE notifications ADD COLUMN \`${name}\` ${definition}`
+            );
+        }
+    }
+
+    const indexes = [
+        ["idx_notifications_order_id", "order_id"],
+        ["idx_notifications_product_id", "product_id"]
+    ];
+    for (const [name, column] of indexes) {
+        const [existing] = await db.promise().execute(
+            `SELECT INDEX_NAME
+             FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'notifications'
+               AND INDEX_NAME = ?`,
+            [name]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE notifications ADD INDEX \`${name}\` (\`${column}\`)`
+            );
+        }
+    }
+
+    const foreignKeys = [
+        ["fk_notifications_order", "order_id", "orders"],
+        ["fk_notifications_product", "product_id", "products"]
+    ];
+    for (const [name, column, referencedTable] of foreignKeys) {
+        const [existing] = await db.promise().execute(
+            `SELECT CONSTRAINT_NAME
+             FROM information_schema.KEY_COLUMN_USAGE
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'notifications'
+               AND CONSTRAINT_NAME = ?
+               AND REFERENCED_TABLE_NAME = ?`,
+            [name, referencedTable]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE notifications
+                 ADD CONSTRAINT \`${name}\`
+                 FOREIGN KEY (\`${column}\`) REFERENCES \`${referencedTable}\`(id)
+                 ON DELETE SET NULL`
+            );
+        }
+    }
+}
+
+async function ensureProductRatingSchema() {
+    const reviewColumns = [
+        ["order_id", "INT NULL"],
+        ["order_item_id", "INT NULL"],
+        ["farmer_id", "INT NULL"],
+        ["updated_at", "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"]
+    ];
+
+    for (const [name, definition] of reviewColumns) {
+        const [existing] = await db.promise().execute(
+            `SELECT COLUMN_NAME
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'reviews'
+               AND COLUMN_NAME = ?`,
+            [name]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE reviews ADD COLUMN \`${name}\` ${definition}`
+            );
+        }
+    }
+
+    const [legacyUniqueIndexes] = await db.promise().query(
+        `SELECT INDEX_NAME
+         FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'reviews'
+           AND NON_UNIQUE = 0
+         GROUP BY INDEX_NAME
+         HAVING GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) = 'customer_id,product_id'`
+    );
+    if (legacyUniqueIndexes.length > 0) {
+        const [customerIndexes] = await db.promise().execute(
+            `SELECT INDEX_NAME
+             FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'reviews'
+               AND COLUMN_NAME = 'customer_id'
+               AND SEQ_IN_INDEX = 1
+               AND NON_UNIQUE = 1
+             LIMIT 1`
+        );
+        if (customerIndexes.length === 0) {
+            await db.promise().query(
+                "ALTER TABLE reviews ADD INDEX idx_reviews_customer_id (customer_id)"
+            );
+        }
+    }
+
+    for (const { INDEX_NAME: indexName } of legacyUniqueIndexes) {
+        await db.promise().query(
+            `ALTER TABLE reviews DROP INDEX \`${indexName.replace(/`/g, "``")}\``
+        );
+    }
+
+    const [orderItemIndex] = await db.promise().query(
+        "SHOW INDEX FROM reviews WHERE Key_name = 'uq_reviews_order_item'"
+    );
+    if (orderItemIndex.length === 0) {
+        await db.promise().query(
+            "ALTER TABLE reviews ADD UNIQUE INDEX uq_reviews_order_item (order_item_id)"
+        );
+    }
+
+    const foreignKeys = [
+        ["fk_reviews_order", "order_id", "orders"],
+        ["fk_reviews_order_item", "order_item_id", "order_items"],
+        ["fk_reviews_farmer", "farmer_id", "users"]
+    ];
+    for (const [name, column, referencedTable] of foreignKeys) {
+        const [existing] = await db.promise().execute(
+            `SELECT CONSTRAINT_NAME
+             FROM information_schema.KEY_COLUMN_USAGE
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'reviews'
+               AND CONSTRAINT_NAME = ?
+               AND REFERENCED_TABLE_NAME = ?`,
+            [name, referencedTable]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE reviews
+                 ADD CONSTRAINT \`${name}\`
+                 FOREIGN KEY (\`${column}\`) REFERENCES \`${referencedTable}\`(id)
+                 ON DELETE SET NULL`
+            );
+        }
+    }
+
+    const [orderColumns] = await db.promise().query(
+        "SHOW COLUMNS FROM orders LIKE 'rating_prompt_shown_at'"
+    );
+    if (orderColumns.length === 0) {
+        await db.promise().query(
+            "ALTER TABLE orders ADD COLUMN rating_prompt_shown_at TIMESTAMP NULL"
+        );
+    }
+}
+
+async function ensureRecommendationIndexes() {
+    const indexes = [
+        ["orders", "idx_orders_status_updated_at", "status, updated_at"],
+        ["reviews", "idx_reviews_customer_product", "customer_id, product_id"],
+        ["search_events", "idx_search_events_category_time", "category, searched_at"]
+    ];
+
+    for (const [table, name, columns] of indexes) {
+        const [existing] = await db.promise().execute(
+            `SELECT INDEX_NAME
+             FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = ?
+               AND INDEX_NAME = ?`,
+            [table, name]
+        );
+        if (existing.length === 0) {
+            await db.promise().query(
+                `ALTER TABLE \`${table}\` ADD INDEX \`${name}\` (${columns})`
+            );
+        }
+    }
+}
+
 async function ensurePickupCommerceSchema() {
     await db.promise().query(
         `ALTER TABLE orders MODIFY COLUMN status ENUM(
@@ -234,6 +430,9 @@ export async function initializeDatabase() {
     await ensureUserActiveColumn();
     await ensureNepalAddressSchema();
     await ensureProductApprovalSchema();
+    await ensureNotificationMetadataSchema();
+    await ensureProductRatingSchema();
+    await ensureRecommendationIndexes();
     await ensurePickupCommerceSchema();
     await ensureAdminAccount();
     console.log("Database initialization complete.");

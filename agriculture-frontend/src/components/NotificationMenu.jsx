@@ -46,7 +46,16 @@ function NotificationMenu() {
   useEffect(() => {
     const refreshNotifications = () => loadNotifications();
     window.addEventListener("notifications-change", refreshNotifications);
-    return () => window.removeEventListener("notifications-change", refreshNotifications);
+    const interval = window.setInterval(refreshNotifications, 30000);
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "visible") refreshNotifications();
+    };
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      window.removeEventListener("notifications-change", refreshNotifications);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -139,7 +148,8 @@ function NotificationMenu() {
                       notification.is_read ? "bg-gray-50" : "bg-green-50"
                     }`}
                   >
-                    <p>{notification.message}</p>
+                    {notification.title && <p className="font-semibold text-green-950">{notification.title}</p>}
+                    <p className={notification.title ? "mt-1" : undefined}>{notification.message}</p>
                     <time className="mt-1 block text-xs text-gray-500">
                       {new Date(notification.created_at).toLocaleString()}
                     </time>

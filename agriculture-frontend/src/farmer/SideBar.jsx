@@ -23,7 +23,7 @@ const menuItems = [
   { name: "Marketplace", path: "/farmer#farmer-marketplace", icon: FiShoppingBag },
   { name: "Orders", path: "/farmer#farmer-orders", icon: FiShoppingCart },
   { name: "Product Requests", path: "/farmer#farmer-requests", icon: FiClipboard },
-  { name: "My Earnings", path: "/farmer#farmer-earnings", icon: FiDollarSign },
+  { name: "My Earnings", path: "/farmer/transactions", activePaths: ["/farmer/transactions"], icon: FiDollarSign },
   { name: "Notifications", path: "/farmer#farmer-notifications", icon: FiBell },
   { name: "Help", path: "/farmer/contact", icon: FiHelpCircle },
 ];

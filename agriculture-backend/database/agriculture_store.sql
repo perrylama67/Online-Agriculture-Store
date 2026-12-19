@@ -223,6 +223,7 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_id INT NOT NULL,
     total_amount DECIMAL(12,2) NOT NULL,
     shipping_address TEXT NOT NULL,
+    rating_prompt_shown_at TIMESTAMP NULL,
     status ENUM(
         'Pending',
         'Accepted',
@@ -240,6 +241,7 @@ CREATE TABLE IF NOT EXISTS orders (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_orders_customer_id (customer_id),
+    KEY idx_orders_status_updated_at (status, updated_at),
     CONSTRAINT fk_orders_customer
         FOREIGN KEY (customer_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -294,30 +296,195 @@ CREATE TABLE IF NOT EXISTS reviews (
     id INT NOT NULL AUTO_INCREMENT,
     customer_id INT NOT NULL,
     product_id INT NOT NULL,
+    order_id INT NULL,
+    order_item_id INT NULL,
+    farmer_id INT NULL,
     rating INT NOT NULL,
     comment TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uq_reviews_customer_product (customer_id, product_id),
+    UNIQUE KEY uq_reviews_order_item (order_item_id),
     KEY idx_reviews_product_id (product_id),
+    KEY idx_reviews_customer_product (customer_id, product_id),
     CONSTRAINT fk_reviews_customer
         FOREIGN KEY (customer_id) REFERENCES users (id),
     CONSTRAINT fk_reviews_product
         FOREIGN KEY (product_id) REFERENCES products (id),
+    CONSTRAINT fk_reviews_order
+        FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL,
+    CONSTRAINT fk_reviews_order_item
+        FOREIGN KEY (order_item_id) REFERENCES order_items (id) ON DELETE SET NULL,
+    CONSTRAINT fk_reviews_farmer
+        FOREIGN KEY (farmer_id) REFERENCES users (id) ON DELETE SET NULL,
     CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS search_events (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    customer_id INT NOT NULL,
+    product_id INT NULL,
+    category VARCHAR(100) NULL,
+    normalized_query VARCHAR(255) NOT NULL,
+    query_hash CHAR(64) NOT NULL,
+    search_bucket BIGINT NOT NULL,
+    searched_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_search_events_customer_query_bucket
+        (customer_id, query_hash, search_bucket),
+    KEY idx_search_events_product_time (product_id, searched_at),
+    KEY idx_search_events_customer_time (customer_id, searched_at),
+    KEY idx_search_events_category_time (category, searched_at),
+    CONSTRAINT fk_search_events_customer
+        FOREIGN KEY (customer_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_search_events_product
+        FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_view_events (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    customer_id INT NOT NULL,
+    product_id INT NOT NULL,
+    view_bucket BIGINT NOT NULL,
+    viewed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_product_view_customer_product_bucket
+        (customer_id, product_id, view_bucket),
+    KEY idx_product_views_product_time (product_id, viewed_at),
+    KEY idx_product_views_customer_time (customer_id, viewed_at),
+    CONSTRAINT fk_product_views_customer
+        FOREIGN KEY (customer_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_product_views_product
+        FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS notifications (
     id INT NOT NULL AUTO_INCREMENT,
     user_id INT NOT NULL,
+    title VARCHAR(150) NULL,
     message TEXT NOT NULL,
+    order_id INT NULL,
+    product_id INT NULL,
     is_read BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_notifications_user_id (user_id),
+    KEY idx_notifications_order_id (order_id),
+    KEY idx_notifications_product_id (product_id),
     CONSTRAINT fk_notifications_user
-        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_notifications_order
+        FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL,
+    CONSTRAINT fk_notifications_product
+        FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @notification_title_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND COLUMN_NAME = 'title'
+);
+SET @notification_title_migration = IF(
+    @notification_title_exists = 0,
+    'ALTER TABLE notifications ADD COLUMN title VARCHAR(150) NULL',
+    'SELECT 1'
+);
+PREPARE notification_title_statement FROM @notification_title_migration;
+EXECUTE notification_title_statement;
+DEALLOCATE PREPARE notification_title_statement;
+
+SET @notification_order_id_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND COLUMN_NAME = 'order_id'
+);
+SET @notification_order_id_migration = IF(
+    @notification_order_id_exists = 0,
+    'ALTER TABLE notifications ADD COLUMN order_id INT NULL',
+    'SELECT 1'
+);
+PREPARE notification_order_id_statement FROM @notification_order_id_migration;
+EXECUTE notification_order_id_statement;
+DEALLOCATE PREPARE notification_order_id_statement;
+
+SET @notification_product_id_exists = (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND COLUMN_NAME = 'product_id'
+);
+SET @notification_product_id_migration = IF(
+    @notification_product_id_exists = 0,
+    'ALTER TABLE notifications ADD COLUMN product_id INT NULL',
+    'SELECT 1'
+);
+PREPARE notification_product_id_statement FROM @notification_product_id_migration;
+EXECUTE notification_product_id_statement;
+DEALLOCATE PREPARE notification_product_id_statement;
+
+SET @notification_order_index_exists = (
+    SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND INDEX_NAME = 'idx_notifications_order_id'
+);
+SET @notification_order_index_migration = IF(
+    @notification_order_index_exists = 0,
+    'ALTER TABLE notifications ADD INDEX idx_notifications_order_id (order_id)',
+    'SELECT 1'
+);
+PREPARE notification_order_index_statement FROM @notification_order_index_migration;
+EXECUTE notification_order_index_statement;
+DEALLOCATE PREPARE notification_order_index_statement;
+
+SET @notification_product_index_exists = (
+    SELECT COUNT(*) FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND INDEX_NAME = 'idx_notifications_product_id'
+);
+SET @notification_product_index_migration = IF(
+    @notification_product_index_exists = 0,
+    'ALTER TABLE notifications ADD INDEX idx_notifications_product_id (product_id)',
+    'SELECT 1'
+);
+PREPARE notification_product_index_statement FROM @notification_product_index_migration;
+EXECUTE notification_product_index_statement;
+DEALLOCATE PREPARE notification_product_index_statement;
+
+SET @notification_order_fk_exists = (
+    SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND CONSTRAINT_NAME = 'fk_notifications_order'
+      AND REFERENCED_TABLE_NAME = 'orders'
+);
+SET @notification_order_fk_migration = IF(
+    @notification_order_fk_exists = 0,
+    'ALTER TABLE notifications ADD CONSTRAINT fk_notifications_order FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE SET NULL',
+    'SELECT 1'
+);
+PREPARE notification_order_fk_statement FROM @notification_order_fk_migration;
+EXECUTE notification_order_fk_statement;
+DEALLOCATE PREPARE notification_order_fk_statement;
+
+SET @notification_product_fk_exists = (
+    SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'notifications'
+      AND CONSTRAINT_NAME = 'fk_notifications_product'
+      AND REFERENCED_TABLE_NAME = 'products'
+);
+SET @notification_product_fk_migration = IF(
+    @notification_product_fk_exists = 0,
+    'ALTER TABLE notifications ADD CONSTRAINT fk_notifications_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE SET NULL',
+    'SELECT 1'
+);
+PREPARE notification_product_fk_statement FROM @notification_product_fk_migration;
+EXECUTE notification_product_fk_statement;
+DEALLOCATE PREPARE notification_product_fk_statement;
 
 CREATE TABLE IF NOT EXISTS deliveries (
     id INT NOT NULL AUTO_INCREMENT,

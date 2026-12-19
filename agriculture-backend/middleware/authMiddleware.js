@@ -44,6 +44,36 @@ export async function authenticateToken(req, res, next) {
     }
 }
 
+export async function optionalAuthenticateToken(req, res, next) {
+    const authorization = req.headers.authorization || "";
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!match || !process.env.JWT_SECRET) {
+        return next();
+    }
+
+    try {
+        const payload = jwt.verify(match[1], process.env.JWT_SECRET);
+        if (!payload || typeof payload !== "object" || !payload.id) {
+            return next();
+        }
+
+        const [users] = await db.promise().execute(
+            "SELECT id, name, email, role, is_active FROM users WHERE id = ?",
+            [payload.id]
+        );
+        if (users.length > 0 && Number(users[0].is_active) === 1) {
+            req.user = users[0];
+        }
+        return next();
+    } catch (error) {
+        if (error.name === "JsonWebTokenError" || error.name === "TokenExpiredError") {
+            return next();
+        }
+        console.error("Optional authentication lookup failed:", error.message);
+        return res.status(500).json({ message: "Unable to verify authentication." });
+    }
+}
+
 export function requireAdmin(req, res, next) {
     if (!req.user || String(req.user.role).toLowerCase() !== "admin") {
         return res.status(403).json({ message: "Administrator access required." });

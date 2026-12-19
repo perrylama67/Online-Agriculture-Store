@@ -81,3 +81,59 @@
 .profile-card-enter {
   animation: profile-card-in 160ms ease-out;
 }
+
+@keyframes checkout-confirmation-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes checkout-confirmation-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.checkout-confirmation-backdrop {
+  animation: checkout-confirmation-backdrop-in 160ms ease-out;
+}
+
+.checkout-confirmation-panel {
+  animation: checkout-confirmation-panel-in 180ms ease-out;
+}
+
+@keyframes rating-modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rating-modal-backdrop {
+  animation: checkout-confirmation-backdrop-in 160ms ease-out;
+}
+
+.rating-modal-panel {
+  animation: rating-modal-panel-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkout-confirmation-backdrop,
+  .checkout-confirmation-panel,
+  .rating-modal-backdrop,
+  .rating-modal-panel {
+    animation: none;
+  }
+}

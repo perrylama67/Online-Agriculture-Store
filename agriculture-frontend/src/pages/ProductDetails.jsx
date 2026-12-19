@@ -62,6 +62,13 @@ function ProductDetails() {
     products: [],
     error: ""
   });
+  const [ratingState, setRatingState] = useState({
+    id: null,
+    ratingCount: 0,
+    averageRating: null,
+    reviews: [],
+    error: ""
+  });
   const [actionState, setActionState] = useState({ notice: "", error: "", working: false });
   const [quantityAction, setQuantityAction] = useState(null);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
@@ -119,6 +126,36 @@ function ProductDetails() {
       active = false;
     };
   }, [id, role, userId, userName]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest(`/api/products/${encodeURIComponent(id)}/ratings`)
+      .then((result) => {
+        if (active) {
+          setRatingState({
+            id,
+            ratingCount: result.ratingCount,
+            averageRating: result.averageRating,
+            reviews: result.reviews,
+            error: ""
+          });
+        }
+      })
+      .catch((requestError) => {
+        if (active) {
+          setRatingState({
+            id,
+            ratingCount: 0,
+            averageRating: null,
+            reviews: [],
+            error: requestError.message || "Unable to load product ratings."
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const loading = detailState.id !== id;
   const product = loading ? null : detailState.product;
@@ -318,6 +355,56 @@ function ProductDetails() {
                 )}
               </div>
             </article>
+
+            <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm sm:p-8">
+              <h2 className="text-2xl font-bold text-green-950">Customer Ratings &amp; Reviews</h2>
+              {ratingState.id !== id ? (
+                <p className="mt-4 text-gray-500">Loading ratings...</p>
+              ) : ratingState.error ? (
+                <p role="alert" className="mt-4 rounded-lg bg-red-100 p-3 text-red-800">
+                  {ratingState.error}
+                </p>
+              ) : ratingState.ratingCount === 0 ? (
+                <p className="mt-4 text-gray-600">No ratings yet</p>
+              ) : (
+                <>
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <span
+                      className="text-2xl tracking-wide text-amber-400"
+                      aria-label={`${ratingState.averageRating} out of 5 stars`}
+                    >
+                      {"★".repeat(Math.round(ratingState.averageRating))}
+                      {"☆".repeat(5 - Math.round(ratingState.averageRating))}
+                    </span>
+                    <strong className="text-xl text-gray-900">
+                      {Number(ratingState.averageRating).toFixed(1)} / 5
+                    </strong>
+                    <span className="text-sm text-gray-600">
+                      Based on {ratingState.ratingCount} customer rating{ratingState.ratingCount === 1 ? "" : "s"}.
+                    </span>
+                  </div>
+                  {ratingState.reviews.length > 0 && (
+                    <ul className="mt-6 divide-y divide-gray-100">
+                      {ratingState.reviews.map((review, index) => (
+                        <li key={`${review.created_at}-${index}`} className="py-4 first:pt-0 last:pb-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-gray-800">Verified customer</p>
+                            <span className="text-amber-500" aria-label={`${review.rating} out of 5 stars`}>
+                              {"★".repeat(Number(review.rating))}
+                              {"☆".repeat(5 - Number(review.rating))}
+                            </span>
+                          </div>
+                          <p className="mt-2 whitespace-pre-wrap text-gray-700">{review.comment}</p>
+                          <time className="mt-2 block text-xs text-gray-500">
+                            {new Date(review.created_at).toLocaleDateString()}
+                          </time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
 
             <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm sm:p-8">
               <h2 className="text-2xl font-bold text-green-950">Recommended Products</h2>

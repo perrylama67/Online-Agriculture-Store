@@ -2,8 +2,12 @@ import express from "express";
 import db from "../config/db.js";
 import { authenticateToken, requireRoles } from "../middleware/authMiddleware.js";
 import { withTransaction } from "../database/withTransaction.js";
-import { rankRecommendations } from "../lib/recommendations.js";
+import {
+    diversifyRecommendations,
+    rankRecommendations
+} from "../lib/recommendations.js";
 import { canCompleteOrder, farmerOrderTransitions } from "../lib/orderWorkflow.js";
+import { createSaleNotifications } from "../lib/saleNotifications.js";
 
 const router = express.Router();
 const buyerRoles = ["customer", "user", "farmer"];
@@ -416,11 +420,17 @@ router.post(
     }
 );
 
-async function loadOrders(res, where, parameters, itemFarmerId = null) {
+async function loadOrders(res, where, parameters, itemFarmerId = null, includeCustomerReviews = false) {
     try {
         const itemJoin = itemFarmerId === null
             ? "item.order_id = orders.id"
             : "item.order_id = orders.id AND item.farmer_id = ?";
+        const reviewFields = includeCustomerReviews
+            ? "review.id AS review_id, review.rating AS review_rating, review.comment AS review_comment"
+            : "NULL AS review_id, NULL AS review_rating, NULL AS review_comment";
+        const reviewJoin = includeCustomerReviews
+            ? "LEFT JOIN reviews AS review ON review.order_item_id = item.id AND review.customer_id = orders.customer_id"
+            : "";
         const queryParameters = itemFarmerId === null
             ? parameters
             : [itemFarmerId, ...parameters];
@@ -433,6 +443,7 @@ async function loadOrders(res, where, parameters, itemFarmerId = null) {
                     item.unit, item.price, item.subtotal,
                     product.name AS product_name, product.image AS product_image,
                     farmer.name AS farmer_name,
+                    ${reviewFields},
                     payment.id AS payment_id, payment.payment_method, payment.amount AS payment_amount,
                     payment.payment_status,
                     delivery.delivery_status, delivery.tracking_number
@@ -441,6 +452,7 @@ async function loadOrders(res, where, parameters, itemFarmerId = null) {
              LEFT JOIN order_items AS item ON ${itemJoin}
              LEFT JOIN products AS product ON product.id = item.product_id
              LEFT JOIN users AS farmer ON farmer.id = item.farmer_id
+             ${reviewJoin}
              LEFT JOIN payments AS payment ON payment.order_id = orders.id
              LEFT JOIN deliveries AS delivery ON delivery.order_id = orders.id
              WHERE ${where}
@@ -483,7 +495,12 @@ async function loadOrders(res, where, parameters, itemFarmerId = null) {
                     quantity: row.quantity,
                     unit: row.unit,
                     price: row.price,
-                    subtotal: row.subtotal
+                    subtotal: row.subtotal,
+                    review: row.review_id ? {
+                        id: row.review_id,
+                        rating: Number(row.review_rating),
+                        comment: row.review_comment
+                    } : null
                 });
             }
         }
@@ -512,7 +529,7 @@ router.get(
     "/customer/orders",
     authenticateToken,
     requireRoles("customer", "user"),
-    (req, res) => loadOrders(res, "orders.customer_id = ?", [req.user.id])
+    (req, res) => loadOrders(res, "orders.customer_id = ?", [req.user.id], null, true)
 );
 
 router.get(
@@ -593,10 +610,12 @@ router.get(
         try {
             const [
                 [products],
-                [categoryOrders],
-                [categoryRatings],
-                [productPurchases],
-                [productPopularity]
+                [purchaseInteractions],
+                [ratingInteractions],
+                [searchInteractions],
+                [categorySearchInteractions],
+                [viewInteractions],
+                [cartInteractions]
             ] = await Promise.all([
                 db.promise().execute(
                     `SELECT product.id, product.farmer_id, product.name, product.category,
@@ -606,60 +625,85 @@ router.get(
                             farmer.name AS farmer_name
                      FROM products AS product
                      INNER JOIN users AS farmer ON farmer.id = product.farmer_id
-                     WHERE product.approval_status = 'Approved'
-                       AND product.quantity > 0
-                       AND product.stockStatus <> 'Out of Stock'`
+                     ORDER BY product.created_at DESC, product.id DESC`
                 ),
                 db.promise().execute(
-                    `SELECT product.category, COUNT(*) AS order_count
+                    `SELECT orders.customer_id, item.product_id,
+                            COUNT(DISTINCT orders.id) AS purchase_count,
+                            SUM(CASE WHEN item.unit = product.unit
+                                THEN item.quantity ELSE 0 END) AS quantity_total,
+                            COUNT(DISTINCT CASE
+                                WHEN orders.updated_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 90 DAY)
+                                THEN orders.id END) AS recent_order_count
                      FROM order_items AS item
                      INNER JOIN orders ON orders.id = item.order_id
                      INNER JOIN products AS product ON product.id = item.product_id
-                     WHERE orders.customer_id = ?
-                       AND orders.status <> 'Cancelled'
-                     GROUP BY product.category`,
-                    [req.user.id]
+                     WHERE orders.status = 'Completed'
+                       AND EXISTS (
+                           SELECT 1
+                           FROM payments
+                           WHERE payments.order_id = orders.id
+                             AND payments.payment_status = 'Paid'
+                       )
+                     GROUP BY orders.customer_id, item.product_id`
                 ),
                 db.promise().execute(
-                    `SELECT product.category, AVG(review.rating) AS average_rating
+                    `SELECT review.customer_id, review.product_id,
+                            COUNT(*) AS rating_count, AVG(review.rating) AS average_rating
                      FROM reviews AS review
-                     INNER JOIN products AS product ON product.id = review.product_id
-                     WHERE review.customer_id = ?
-                     GROUP BY product.category`,
-                    [req.user.id]
+                     WHERE review.order_item_id IS NOT NULL
+                     GROUP BY review.customer_id, review.product_id`
                 ),
                 db.promise().execute(
-                    `SELECT item.product_id, COUNT(DISTINCT orders.id) AS order_count
-                     FROM order_items AS item
-                     INNER JOIN orders ON orders.id = item.order_id
-                     WHERE orders.customer_id = ?
-                       AND orders.status <> 'Cancelled'
-                     GROUP BY item.product_id`,
-                    [req.user.id]
+                    `SELECT customer_id, product_id, COUNT(*) AS search_count
+                     FROM search_events
+                     WHERE product_id IS NOT NULL
+                       AND searched_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 90 DAY)
+                     GROUP BY customer_id, product_id`
                 ),
                 db.promise().execute(
-                    `SELECT item.product_id, COUNT(DISTINCT orders.id) AS order_count
-                     FROM order_items AS item
-                     INNER JOIN orders ON orders.id = item.order_id
-                     WHERE orders.status <> 'Cancelled'
-                     GROUP BY item.product_id`
+                    `SELECT customer_id, category, COUNT(*) AS search_count
+                     FROM search_events
+                     WHERE category IS NOT NULL
+                       AND product_id IS NULL
+                       AND searched_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 90 DAY)
+                     GROUP BY customer_id, category`
+                ),
+                db.promise().execute(
+                    `SELECT customer_id, product_id, COUNT(*) AS view_count
+                     FROM product_view_events
+                     WHERE viewed_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 90 DAY)
+                     GROUP BY customer_id, product_id`
+                ),
+                db.promise().execute(
+                    `SELECT carts.customer_id, cart_items.product_id,
+                            COUNT(*) AS cart_count
+                     FROM carts
+                     INNER JOIN cart_items ON cart_items.cart_id = carts.id
+                     INNER JOIN users AS customer ON customer.id = carts.customer_id
+                     WHERE customer.is_active = 1
+                       AND LOWER(customer.role) IN ('customer', 'user')
+                     GROUP BY carts.customer_id, cart_items.product_id`
                 )
             ]);
 
-            const recommendations = rankRecommendations(products, {
-                categoryOrderCounts: Object.fromEntries(
-                    categoryOrders.map((row) => [row.category, Number(row.order_count)])
-                ),
-                categoryAverageRatings: Object.fromEntries(
-                    categoryRatings.map((row) => [row.category, Number(row.average_rating)])
-                ),
-                productPurchaseCounts: Object.fromEntries(
-                    productPurchases.map((row) => [row.product_id, Number(row.order_count)])
-                ),
-                productPopularityCounts: Object.fromEntries(
-                    productPopularity.map((row) => [row.product_id, Number(row.order_count)])
-                )
-            }).slice(0, 8);
+            const recommendations = diversifyRecommendations(
+                rankRecommendations(products, {
+                    customerId: req.user.id,
+                    purchaseInteractions,
+                    ratingInteractions: ratingInteractions.map((row) => ({
+                        ...row,
+                        rating_count: Number(row.rating_count),
+                        average_rating: Number(row.average_rating)
+                    })),
+                    searchInteractions,
+                    viewInteractions,
+                    cartInteractions,
+                    categorySearchInteractions
+                }),
+                8,
+                2
+            );
 
             return res.json({ recommendations });
         } catch (error) {
@@ -858,23 +902,54 @@ router.put(
                 if (statusResult.affectedRows !== 1) {
                     throw requestError(409, "Order status changed before the update completed.");
                 }
+                if (nextStatus === "Completed") {
+                    const [items] = await connection.execute(
+                        `SELECT item.product_id, item.farmer_id, item.quantity,
+                                item.unit, item.subtotal, product.name AS product_name
+                         FROM order_items AS item
+                         INNER JOIN products AS product ON product.id = item.product_id
+                         WHERE item.order_id = ?
+                         ORDER BY item.id`,
+                        [orderId]
+                    );
+                    const saleNotifications = items.flatMap((item) =>
+                        createSaleNotifications(orderId, orders[0].customer_id, item)
+                    );
+                    if (saleNotifications.length > 0) {
+                        const values = saleNotifications.map(() => "(?, ?, ?, ?, ?)").join(", ");
+                        const parameters = saleNotifications.flatMap((notification) => [
+                            notification.userId,
+                            notification.title,
+                            notification.message,
+                            notification.orderId,
+                            notification.productId
+                        ]);
+                        await connection.execute(
+                            `INSERT INTO notifications
+                                (user_id, title, message, order_id, product_id)
+                             VALUES ${values}`,
+                            parameters
+                        );
+                    }
+                }
                 const statusMessage = {
                     Accepted: `Order #${orderId} was accepted by the farmer.`,
                     Rejected: `Order #${orderId} was rejected by the farmer.`,
                     Preparing: `The farmer started preparing order #${orderId}.`,
                     "Ready for Pickup": `Goods for order #${orderId} are ready for pickup.`,
-                    Completed: `Product sold successfully for order #${orderId}.`,
                     Cancelled: `Order #${orderId} was cancelled by the farmer.`
                 }[nextStatus];
-                await connection.execute(
-                    "INSERT INTO notifications (user_id, message) VALUES (?, ?), (?, ?)",
-                    [
-                        orders[0].customer_id,
-                        statusMessage,
-                        req.user.id,
-                        statusMessage
-                    ]
-                );
+                if (statusMessage) {
+                    await connection.execute(
+                        "INSERT INTO notifications (user_id, message) VALUES (?, ?), (?, ?)",
+                        [
+                            orders[0].customer_id,
+                            statusMessage,
+                            req.user.id,
+                            statusMessage
+                        ]
+                    );
+                }
             });
             return res.json({ message: "Order status updated.", status: nextStatus });
         } catch (error) {

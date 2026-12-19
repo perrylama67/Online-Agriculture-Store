@@ -11,7 +11,7 @@ const createOrdersTable = (callback) => {
             total_amount DECIMAL(12,2) NOT NULL,
 
             shipping_address TEXT NOT NULL,
-
+            rating_prompt_shown_at TIMESTAMP NULL,
             status ENUM(
                 'Pending',
                 'Accepted',
