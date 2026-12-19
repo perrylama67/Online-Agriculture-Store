@@ -17,12 +17,9 @@ function Customer() {
   const [payments, setPayments] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [shippingAddress, setShippingAddress] = useState(getStoredUser()?.address || "");
-  const [paymentMethod, setPaymentMethod] = useState("Cash on Delivery");
   const [loadErrors, setLoadErrors] = useState({});
   const [productLoading, setProductLoading] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [submittingOrder, setSubmittingOrder] = useState(false);
   const [notice, setNotice] = useState("");
   const [operationError, setOperationError] = useState("");
   const location = useLocation();
@@ -77,8 +74,7 @@ function Customer() {
   }, [loadRecommendations]);
 
   const refreshUser = useCallback(() => {
-    const currentUser = getStoredUser();
-    setShippingAddress(currentUser?.address || "");
+    getStoredUser();
   }, []);
 
   useEffect(() => {
@@ -206,34 +202,6 @@ function Customer() {
       setCart([]);
     } catch (error) {
       setOperationError(error.message || "Unable to clear your cart.");
-    }
-  };
-
-  const placeOrder = async (event) => {
-    event.preventDefault();
-    setSubmittingOrder(true);
-    setOperationError("");
-    setNotice("");
-    try {
-      const result = await apiRequest("/api/orders", {
-        method: "POST",
-        body: {
-          shipping_address: shippingAddress,
-          payment_method: paymentMethod
-        }
-      });
-      setNotice(`${result.message} Order #${result.orderId}.`);
-      await Promise.all([
-        loadCart(),
-        loadOrders(),
-        loadPayments(),
-        loadSummary(),
-        refreshRecommendations()
-      ]);
-    } catch (error) {
-      setOperationError(error.message || "Unable to place your order.");
-    } finally {
-      setSubmittingOrder(false);
     }
   };
 
@@ -396,45 +364,9 @@ function Customer() {
                   Clear cart
                 </button>
               </div>
-              <form onSubmit={placeOrder} className="mt-5 grid gap-4 border-t border-gray-100 pt-5 md:grid-cols-2">
-                <label className="text-sm font-semibold text-gray-700">
-                  Shipping address
-                  <textarea
-                    required
-                    minLength="5"
-                    maxLength="5000"
-                    value={shippingAddress}
-                    onChange={(event) => setShippingAddress(event.target.value)}
-                    rows="3"
-                    className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal"
-                  />
-                </label>
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700">
-                    Payment method
-                    <select
-                      value={paymentMethod}
-                      onChange={(event) => setPaymentMethod(event.target.value)}
-                      className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-normal"
-                    >
-                      <option>Cash on Delivery</option>
-                      <option>eSewa</option>
-                      <option>Khalti</option>
-                      <option>Bank Transfer</option>
-                    </select>
-                  </label>
-                  <p className="mt-2 text-xs text-gray-500">
-                    Online payment methods are recorded as pending; payment processing is not configured.
-                  </p>
-                  <button
-                    type="submit"
-                    disabled={submittingOrder}
-                    className="mt-4 w-full rounded-lg bg-green-700 px-4 py-3 font-semibold text-white hover:bg-green-800 disabled:opacity-60"
-                  >
-                    {submittingOrder ? "Placing order..." : "Place order"}
-                  </button>
-                </div>
-              </form>
+              <Link to="/customer/checkout" className="mt-5 inline-flex w-full justify-center rounded-lg bg-green-700 px-4 py-3 font-semibold text-white hover:bg-green-800">
+                Continue to Checkout
+              </Link>
             </>
           )}
         </section>
@@ -466,7 +398,6 @@ function Customer() {
                 <tr>
                   <th className="p-3">Order</th>
                   <th className="p-3">Products</th>
-                  <th className="p-3">Delivery address</th>
                   <th className="p-3">Amount</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Payment</th>
@@ -478,9 +409,8 @@ function Customer() {
                   <tr key={order.id} className="border-b">
                     <td className="p-3">#{order.id}</td>
                     <td className="p-3">{order.items.map((item) => `${item.name} (${item.quantity} ${item.unit})`).join(", ")}</td>
-                    <td className="max-w-sm whitespace-normal p-3">{order.shipping_address}</td>
                     <td className="p-3">Rs. {Number(order.total_amount).toLocaleString()}</td>
-                    <td className="p-3">{order.status}</td>
+                    <td className="p-3">{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
                     <td className="p-3">{order.payment?.status || "Pending"}</td>
                     <td className="p-3">
                       {order.status === "Pending" && (

@@ -11,7 +11,6 @@ function AdminSidebar() {
     { name: "Dashboard", path: "/admin" },
     { name: "Manage Users", path: "/admin/users" },
     { name: "Manage Products", path: "/admin/products" },
-    { name: "Manage Orders", path: "/admin/orders" },
     { name: "Profile Update Requests", path: "/admin/profile-update-requests" },
     { name: "Categories", path: "/admin/categories" },
     { name: "Reports", path: "/admin/reports" },

@@ -63,6 +63,18 @@ function ProductDetails() {
     error: ""
   });
   const [actionState, setActionState] = useState({ notice: "", error: "", working: false });
+  const [quantityAction, setQuantityAction] = useState(null);
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
+
+  const openQuantitySheet = (action) => {
+    setSelectedQuantity(1);
+    setActionState((previous) => ({ ...previous, notice: "", error: "" }));
+    setQuantityAction(action);
+  };
+
+  const closeQuantitySheet = () => {
+    if (!actionState.working) setQuantityAction(null);
+  };
 
   useEffect(() => {
     let active = true;
@@ -120,6 +132,8 @@ function ProductDetails() {
     product.stockStatus !== "Out of Stock";
   const canShop = ["customer", "user", "farmer"].includes(role);
   const canPurchase = Boolean(productAvailable && !ownProduct && canShop);
+  const availableQuantity = Number(product?.quantity || 0);
+  const selectedTotal = selectedQuantity * Number(product?.price || 0);
   const detailHref = role === "farmer"
     ? ownProduct ? "/farmer#farmer-products" : "/farmer#farmer-marketplace"
     : ["customer", "user"].includes(role) ? "/customer#products" : "/products";
@@ -165,17 +179,26 @@ function ProductDetails() {
       navigate("/login");
       return;
     }
+    if (!selectedQuantity || selectedQuantity > availableQuantity) {
+      setActionState({
+        notice: "",
+        error: "Please select an available quantity.",
+        working: false
+      });
+      return;
+    }
     setActionState({ notice: "", error: "", working: true });
     try {
       await apiRequest("/api/cart/items", {
         method: "POST",
-        body: { productId: product.id, quantity: 1 }
+        body: { productId: product.id, quantity: selectedQuantity }
       });
       setActionState({
         notice: `${product.name} added to your cart.`,
         error: "",
         working: false
       });
+      setQuantityAction(null);
     } catch (requestError) {
       setActionState({
         notice: "",
@@ -190,8 +213,16 @@ function ProductDetails() {
       navigate("/login");
       return;
     }
+    if (!selectedQuantity || selectedQuantity > availableQuantity) {
+      setActionState({
+        notice: "",
+        error: "Please select an available quantity.",
+        working: false
+      });
+      return;
+    }
     navigate(role === "farmer" ? "/farmer/checkout" : "/customer/checkout", {
-      state: { buyNow: { productId: product.id, quantity: 1 } }
+      state: { buyNow: { productId: product.id, quantity: selectedQuantity } }
     });
   };
 
@@ -238,7 +269,18 @@ function ProductDetails() {
                   : <p className="mt-6 text-gray-500">No product description provided.</p>}
                 <dl className="mt-6 space-y-2 border-t border-gray-100 pt-4 text-sm">
                   <div><dt className="inline font-semibold">Farmer: </dt><dd className="inline">{product.farmer_name || "Local farmer"}</dd></div>
+                  {product.farmer_phone && <div><dt className="inline font-semibold">Contact: </dt><dd className="inline">{product.farmer_phone}</dd></div>}
                   <div><dt className="inline font-semibold">Location: </dt><dd className="inline">{product.location}</dd></div>
+                  {(product.farmer_province || product.farmer_district || product.farmer_municipality) && (
+                    <div>
+                      <dt className="inline font-semibold">Pickup address: </dt>
+                      <dd className="inline">
+                        {[product.farmer_address_line, product.farmer_municipality, product.farmer_district, product.farmer_province]
+                          .filter(Boolean).join(", ")}
+                        {product.farmer_ward ? `, Ward ${product.farmer_ward}` : ""}
+                      </dd>
+                    </div>
+                  )}
                   {product.brand && <div><dt className="inline font-semibold">Brand: </dt><dd className="inline">{product.brand}</dd></div>}
                 </dl>
                 {ownProduct && (
@@ -252,15 +294,14 @@ function ProductDetails() {
                   <div className="mt-6 flex flex-wrap gap-3">
                     <button
                       type="button"
-                      onClick={handleAddToCart}
-                      disabled={actionState.working}
+                      onClick={() => openQuantitySheet("cart")}
                       className="rounded-lg border border-green-700 px-5 py-3 font-semibold text-green-800 hover:bg-green-50 disabled:opacity-60"
                     >
-                      {actionState.working ? "Adding..." : "Add to Cart"}
+                      Add to Cart
                     </button>
                     <button
                       type="button"
-                      onClick={handleBuyNow}
+                      onClick={() => openQuantitySheet("buy")}
                       className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800"
                     >
                       Buy Now
@@ -317,6 +358,77 @@ function ProductDetails() {
           </>
         )}
       </div>
+      {canPurchase && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white px-3 py-2 shadow-[0_-4px_18px_rgba(0,0,0,.08)] sm:hidden">
+          <div className="grid grid-cols-3 gap-2">
+            {product?.farmer_phone ? (
+              <a href={`tel:${product.farmer_phone}`} className="rounded-lg border border-green-700 py-3 text-center text-sm font-semibold text-green-800">
+                Contact Farmer
+              </a>
+            ) : (
+              <span className="rounded-lg border border-gray-300 py-3 text-center text-sm text-gray-500">Contact Farmer</span>
+            )}
+            <button type="button" onClick={() => openQuantitySheet("cart")} className="rounded-lg border border-green-700 py-3 text-sm font-semibold text-green-800">
+              Add to Cart
+            </button>
+            <button type="button" onClick={() => openQuantitySheet("buy")} className="rounded-lg bg-green-700 py-3 text-sm font-semibold text-white">
+              Buy Now
+            </button>
+          </div>
+        </div>
+      )}
+      {quantityAction && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-label="Select quantity">
+          <div className="w-full rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-md sm:rounded-2xl">
+            <div className="flex items-start gap-4">
+              {product?.image ? (
+                <img src={getProductImageUrl(product.image)} alt="" className="h-20 w-20 rounded-lg object-cover" />
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-green-50 text-3xl">🌱</div>
+              )}
+              <div className="min-w-0 flex-1">
+                <h2 className="font-bold text-gray-900">{product?.name}</h2>
+                <p className="mt-1 text-sm font-semibold text-green-700">Rs. {Number(product?.price).toLocaleString()} / {product?.unit}</p>
+                <p className="mt-1 text-xs text-gray-500">{availableQuantity} {product?.unit} available</p>
+              </div>
+              <button type="button" onClick={closeQuantitySheet} className="text-2xl leading-none text-gray-500" aria-label="Close">×</button>
+            </div>
+            <div className="mt-5 flex items-center justify-between">
+              <span className="font-semibold text-gray-700">Quantity</span>
+              <div className="flex items-center overflow-hidden rounded-lg border border-gray-300">
+                <button type="button" onClick={() => setSelectedQuantity((value) => Math.max(1, value - 1))} className="h-10 w-10 text-xl" aria-label="Decrease quantity">−</button>
+                <input
+                  type="number"
+                  min="1"
+                  max={availableQuantity}
+                  step="any"
+                  value={selectedQuantity}
+                  onChange={(event) => setSelectedQuantity(Math.min(availableQuantity, Math.max(1, Number(event.target.value) || 1)))}
+                  className="h-10 w-16 border-x border-gray-300 text-center"
+                />
+                <button type="button" onClick={() => setSelectedQuantity((value) => Math.min(availableQuantity, value + 1))} className="h-10 w-10 text-xl" aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+            <div className="mt-5 flex items-center justify-between border-t pt-4">
+              <span className="text-gray-600">Total</span>
+              <strong className="text-xl text-green-800">Rs. {selectedTotal.toLocaleString()}</strong>
+            </div>
+            {actionState.error && <p role="alert" className="mt-3 text-sm text-red-700">{actionState.error}</p>}
+            <button
+              type="button"
+              onClick={quantityAction === "cart" ? handleAddToCart : handleBuyNow}
+              disabled={actionState.working}
+              className="mt-5 w-full rounded-lg bg-green-700 py-3 font-semibold text-white disabled:opacity-60"
+            >
+              {actionState.working
+                ? "Please wait..."
+                : quantityAction === "cart"
+                  ? "Add to Cart"
+                  : "Continue to Checkout"}
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

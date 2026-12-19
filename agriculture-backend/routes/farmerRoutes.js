@@ -12,13 +12,15 @@ router.get("/overview", async (req, res) => {
             `SELECT
                 COALESCE(SUM(CASE
                     WHEN orders.created_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-                         AND orders.status <> 'Cancelled'
+                         AND orders.status = 'Completed'
                     THEN item.subtotal ELSE 0 END), 0) AS monthly_sales,
                 COALESCE(SUM(CASE
-                    WHEN payment.payment_status = 'Paid' AND orders.status <> 'Cancelled'
+                    WHEN payment.payment_status = 'Paid'
+                         AND orders.status NOT IN ('Cancelled', 'Rejected')
                     THEN item.subtotal ELSE 0 END), 0) AS income_received,
                 COALESCE(SUM(CASE
-                    WHEN payment.payment_status = 'Pending' AND orders.status <> 'Cancelled'
+                    WHEN payment.payment_status = 'Pending'
+                         AND orders.status NOT IN ('Cancelled', 'Rejected')
                     THEN item.subtotal ELSE 0 END), 0) AS payments_pending
              FROM order_items AS item
              INNER JOIN orders ON orders.id = item.order_id
@@ -42,14 +44,15 @@ router.get("/overview", async (req, res) => {
         );
         const [weeklyRows] = await db.promise().execute(
             `SELECT DATE(orders.created_at) AS sale_date,
-                    SUM(item.subtotal) AS sold,
+                    SUM(CASE WHEN orders.status = 'Completed'
+                        THEN item.subtotal ELSE 0 END) AS sold,
                     SUM(CASE WHEN payment.payment_status = 'Paid'
                         THEN item.subtotal ELSE 0 END) AS received
              FROM order_items AS item
              INNER JOIN orders ON orders.id = item.order_id
              LEFT JOIN payments AS payment ON payment.order_id = orders.id
              WHERE item.farmer_id = ?
-               AND orders.status <> 'Cancelled'
+               AND orders.status NOT IN ('Cancelled', 'Rejected')
                AND orders.created_at >= CURRENT_DATE - INTERVAL 6 DAY
              GROUP BY DATE(orders.created_at)
              ORDER BY sale_date`,
@@ -82,7 +85,8 @@ router.get("/overview", async (req, res) => {
              INNER JOIN orders ON orders.id = payment.order_id
              INNER JOIN users AS customer ON customer.id = orders.customer_id
              INNER JOIN order_items AS item ON item.order_id = orders.id
-             WHERE item.farmer_id = ? AND orders.status <> 'Cancelled'
+             WHERE item.farmer_id = ?
+               AND orders.status NOT IN ('Cancelled', 'Rejected')
              GROUP BY payment.id, orders.id, customer.name, payment.amount,
                       payment.payment_method, payment.payment_status, payment.payment_date
              ORDER BY payment.payment_date DESC, payment.id DESC
@@ -96,7 +100,8 @@ router.get("/overview", async (req, res) => {
              FROM order_items AS item
              INNER JOIN orders ON orders.id = item.order_id
              INNER JOIN users AS customer ON customer.id = orders.customer_id
-             WHERE item.farmer_id = ? AND orders.status <> 'Cancelled'
+             WHERE item.farmer_id = ?
+               AND orders.status NOT IN ('Cancelled', 'Rejected')
              GROUP BY customer.id, customer.name
              ORDER BY total DESC, customer.name
              LIMIT 5`,

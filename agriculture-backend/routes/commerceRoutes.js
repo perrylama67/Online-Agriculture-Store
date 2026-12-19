@@ -3,10 +3,11 @@ import db from "../config/db.js";
 import { authenticateToken, requireRoles } from "../middleware/authMiddleware.js";
 import { withTransaction } from "../database/withTransaction.js";
 import { rankRecommendations } from "../lib/recommendations.js";
+import { canCompleteOrder, farmerOrderTransitions } from "../lib/orderWorkflow.js";
 
 const router = express.Router();
 const buyerRoles = ["customer", "user", "farmer"];
-const paymentMethods = new Set(["Cash on Delivery", "eSewa", "Khalti", "Bank Transfer"]);
+const paymentMethods = new Set(["Cash at Pickup"]);
 
 function validQuantity(value) {
     const quantity = Number(value);
@@ -49,10 +50,12 @@ router.get(
             const [items] = await db.promise().execute(
                 `SELECT item.product_id, item.quantity, product.name, product.price,
                         product.unit, product.image, product.quantity AS available_quantity,
-                        product.approval_status, product.stockStatus, product.farmer_id
+                        product.approval_status, product.stockStatus, product.farmer_id,
+                        product.location, farmer.name AS farmer_name
                  FROM carts AS cart
                  INNER JOIN cart_items AS item ON item.cart_id = cart.id
                  INNER JOIN products AS product ON product.id = item.product_id
+                 INNER JOIN users AS farmer ON farmer.id = product.farmer_id
                  WHERE cart.customer_id = ?
                  ORDER BY item.created_at, item.id`,
                 [req.user.id]
@@ -233,18 +236,12 @@ router.post(
     authenticateToken,
     requireRoles(...buyerRoles),
     async (req, res) => {
-        const shippingAddress = typeof req.body?.shipping_address === "string"
-            ? req.body.shipping_address.trim()
-            : "";
         const paymentMethod = typeof req.body?.payment_method === "string"
             ? req.body.payment_method
             : "";
         const buyNow = req.body?.buy_now === true;
         const buyNowProductId = Number(req.body?.product_id);
         const buyNowQuantity = Number(req.body?.quantity);
-        if (shippingAddress.length < 5 || shippingAddress.length > 5000) {
-            return res.status(400).json({ message: "Please provide a valid shipping address." });
-        }
         if (!paymentMethods.has(paymentMethod)) {
             return res.status(400).json({ message: "Please select a supported payment method." });
         }
@@ -258,7 +255,7 @@ router.post(
         }
 
         try {
-            const orderId = await withTransaction(async (connection) => {
+            const orderIds = await withTransaction(async (connection) => {
                 let cartId = null;
                 let items;
                 if (buyNow) {
@@ -329,76 +326,88 @@ router.post(
                     totalAmountCents += Math.round(Number(subtotal) * 100);
                     orderItems.push({ ...item, subtotal });
                 }
-                const totalAmount = (totalAmountCents / 100).toFixed(2);
-
-                const [orderResult] = await connection.execute(
-                    `INSERT INTO orders (customer_id, total_amount, shipping_address)
-                     VALUES (?, ?, ?)`,
-                    [req.user.id, totalAmount, shippingAddress]
-                );
-                const newOrderId = orderResult.insertId;
-
+                const itemsByFarmer = new Map();
                 for (const item of orderItems) {
-                    const [stockResult] = await connection.execute(
-                        `UPDATE products
-                         SET quantity = quantity - ?,
-                             stockStatus = CASE
-                                 WHEN quantity - ? <= 0 THEN 'Out of Stock'
-                                 ELSE stockStatus
-                             END
-                         WHERE id = ? AND quantity >= ? AND approval_status = 'Approved'`,
-                        [item.quantity, item.quantity, item.product_id, item.quantity]
+                    if (!itemsByFarmer.has(String(item.farmer_id))) {
+                        itemsByFarmer.set(String(item.farmer_id), []);
+                    }
+                    itemsByFarmer.get(String(item.farmer_id)).push(item);
+                }
+
+                const orderIds = [];
+                for (const farmerItems of itemsByFarmer.values()) {
+                    const farmerTotalCents = farmerItems.reduce(
+                        (sum, item) => sum + Math.round(Number(item.subtotal) * 100),
+                        0
                     );
-                    if (stockResult.affectedRows !== 1) {
-                        throw requestError(409, `${item.name} no longer has enough stock.`);
+                    const farmerTotal = (farmerTotalCents / 100).toFixed(2);
+                    const [orderResult] = await connection.execute(
+                        `INSERT INTO orders (customer_id, total_amount, shipping_address)
+                         VALUES (?, ?, '')`,
+                        [req.user.id, farmerTotal]
+                    );
+                    const newOrderId = orderResult.insertId;
+                    orderIds.push(newOrderId);
+
+                    for (const item of farmerItems) {
+                        const [stockResult] = await connection.execute(
+                            `UPDATE products
+                             SET quantity = quantity - ?,
+                                 stockStatus = CASE
+                                     WHEN quantity - ? <= 0 THEN 'Out of Stock'
+                                     ELSE stockStatus
+                                 END
+                             WHERE id = ? AND quantity >= ? AND approval_status = 'Approved'`,
+                            [item.quantity, item.quantity, item.product_id, item.quantity]
+                        );
+                        if (stockResult.affectedRows !== 1) {
+                            throw requestError(409, `${item.name} no longer has enough stock.`);
+                        }
+
+                        await connection.execute(
+                            `INSERT INTO order_items
+                                (order_id, product_id, farmer_id, quantity, unit, price, subtotal)
+                             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                            [
+                                newOrderId,
+                                item.product_id,
+                                item.farmer_id,
+                                item.quantity,
+                                item.unit,
+                                item.price,
+                                item.subtotal
+                            ]
+                        );
+                        await connection.execute(
+                            "INSERT INTO notifications (user_id, message) VALUES (?, ?)",
+                            [item.farmer_id, `New order #${newOrderId} includes ${item.name}.`]
+                        );
                     }
 
                     await connection.execute(
-                        `INSERT INTO order_items
-                            (order_id, product_id, farmer_id, quantity, unit, price, subtotal)
-                         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                        [
-                            newOrderId,
-                            item.product_id,
-                            item.farmer_id,
-                            item.quantity,
-                            item.unit,
-                            item.price,
-                            item.subtotal
-                        ]
+                        `INSERT INTO payments (order_id, payment_method, amount, payment_status)
+                         VALUES (?, ?, ?, 'Pending')`,
+                        [newOrderId, paymentMethod, farmerTotal]
                     );
                     await connection.execute(
                         "INSERT INTO notifications (user_id, message) VALUES (?, ?)",
-                        [item.farmer_id, `New order #${newOrderId} includes ${item.name}.`]
+                        [req.user.id, `Your order #${newOrderId} has been placed.`]
                     );
                 }
 
-                await connection.execute(
-                    `INSERT INTO payments (order_id, payment_method, amount, payment_status)
-                     VALUES (?, ?, ?, 'Pending')`,
-                    [newOrderId, paymentMethod, totalAmount]
-                );
-                await connection.execute(
-                    `INSERT INTO deliveries (order_id, delivery_address)
-                     VALUES (?, ?)`,
-                    [newOrderId, shippingAddress]
-                );
                 if (!buyNow) {
                     await connection.execute(
                         "DELETE FROM cart_items WHERE cart_id = ?",
                         [cartId]
                     );
                 }
-                await connection.execute(
-                    "INSERT INTO notifications (user_id, message) VALUES (?, ?)",
-                    [req.user.id, `Your order #${newOrderId} has been placed.`]
-                );
-                return newOrderId;
+                return orderIds;
             });
 
             return res.status(201).json({
                 message: "Order placed. Payment will remain pending until it is confirmed.",
-                orderId,
+                orderId: orderIds[0],
+                orderIds,
                 paymentStatus: "Pending"
             });
         } catch (error) {
@@ -692,7 +701,6 @@ router.put(
                 if (payments.some((payment) => payment.payment_status === "Paid")) {
                     throw requestError(409, "Contact an administrator to cancel a paid order.");
                 }
-
                 const [items] = await connection.execute(
                     "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
                     [orderId]
@@ -736,6 +744,210 @@ router.put(
             return res.json({ message: "Order cancelled and stock restored." });
         } catch (error) {
             return handleCommerceError(res, error, "cancel order");
+        }
+    }
+);
+
+router.put(
+    "/farmer/orders/:id/status",
+    authenticateToken,
+    requireRoles("farmer"),
+    async (req, res) => {
+        const orderId = Number(req.params.id);
+        const nextStatus = typeof req.body?.status === "string" ? req.body.status : "";
+        const confirmCashReceived = req.body?.confirmCashReceived === true;
+        if (!Number.isSafeInteger(orderId) || orderId < 1) {
+            return res.status(400).json({ message: "Invalid order ID." });
+        }
+        if (!Object.hasOwn(farmerOrderTransitions, nextStatus)) {
+            return res.status(400).json({ message: "Invalid order status." });
+        }
+
+        try {
+            await withTransaction(async (connection) => {
+                const [orders] = await connection.execute(
+                    `SELECT orders.id, orders.status, orders.customer_id
+                     FROM orders
+                     WHERE orders.id = ?
+                       AND EXISTS (
+                           SELECT 1 FROM order_items AS item
+                           WHERE item.order_id = orders.id AND item.farmer_id = ?
+                       )
+                     FOR UPDATE`,
+                    [orderId, req.user.id]
+                );
+                if (orders.length === 0) {
+                    throw requestError(404, "Order not found.");
+                }
+
+                const currentStatus = orders[0].status;
+                if (!farmerOrderTransitions[currentStatus]?.includes(nextStatus)) {
+                    throw requestError(409, `Order cannot move from ${currentStatus} to ${nextStatus}.`);
+                }
+
+                if (["Rejected", "Cancelled"].includes(nextStatus)) {
+                    const [payments] = await connection.execute(
+                        "SELECT payment_status FROM payments WHERE order_id = ? FOR UPDATE",
+                        [orderId]
+                    );
+                    if (payments.some((payment) => payment.payment_status === "Paid")) {
+                        throw requestError(409, "A paid order must be refunded before it can be rejected or cancelled.");
+                    }
+                }
+
+                let payment = null;
+                if (nextStatus === "Completed") {
+                    const [payments] = await connection.execute(
+                        `SELECT id, payment_method, payment_status
+                         FROM payments WHERE order_id = ? FOR UPDATE`,
+                        [orderId]
+                    );
+                    if (payments.length !== 1) {
+                        throw requestError(409, "This order must have exactly one payment record.");
+                    }
+                    payment = payments[0];
+                    const paymentError = canCompleteOrder(payment, confirmCashReceived);
+                    if (paymentError) {
+                        throw requestError(409, paymentError);
+                    }
+
+                    if (payment.payment_method === "Cash at Pickup" &&
+                        payment.payment_status === "Pending") {
+                        const [paymentResult] = await connection.execute(
+                            `UPDATE payments SET payment_status = 'Paid', payment_date = CURRENT_TIMESTAMP
+                             WHERE id = ? AND payment_status = 'Pending'`,
+                            [payment.id]
+                        );
+                        if (paymentResult.affectedRows !== 1) {
+                            throw requestError(409, "Cash payment was already updated.");
+                        }
+                        await connection.execute(
+                            "INSERT INTO notifications (user_id, message) VALUES (?, ?), (?, ?)",
+                            [
+                                orders[0].customer_id,
+                                `Payment for order #${orderId} has been confirmed.`,
+                                req.user.id,
+                                `Cash payment for order #${orderId} has been confirmed.`
+                            ]
+                        );
+                    }
+                }
+
+                if (["Rejected", "Cancelled"].includes(nextStatus)) {
+                    const [items] = await connection.execute(
+                        "SELECT product_id, quantity FROM order_items WHERE order_id = ? AND farmer_id = ?",
+                        [orderId, req.user.id]
+                    );
+                    for (const item of items) {
+                        await connection.execute(
+                            `UPDATE products
+                             SET quantity = quantity + ?,
+                                 stockStatus = CASE WHEN approval_status = 'Approved'
+                                                    AND quantity + ? > 0 THEN 'Available'
+                                                    ELSE stockStatus END
+                             WHERE id = ?`,
+                            [item.quantity, item.quantity, item.product_id]
+                        );
+                    }
+                }
+
+                const [statusResult] = await connection.execute(
+                    "UPDATE orders SET status = ? WHERE id = ? AND status = ?",
+                    [nextStatus, orderId, currentStatus]
+                );
+                if (statusResult.affectedRows !== 1) {
+                    throw requestError(409, "Order status changed before the update completed.");
+                }
+                const statusMessage = {
+                    Accepted: `Order #${orderId} was accepted by the farmer.`,
+                    Rejected: `Order #${orderId} was rejected by the farmer.`,
+                    Preparing: `The farmer started preparing order #${orderId}.`,
+                    "Ready for Pickup": `Goods for order #${orderId} are ready for pickup.`,
+                    Completed: `Product sold successfully for order #${orderId}.`,
+                    Cancelled: `Order #${orderId} was cancelled by the farmer.`
+                }[nextStatus];
+                await connection.execute(
+                    "INSERT INTO notifications (user_id, message) VALUES (?, ?), (?, ?)",
+                    [
+                        orders[0].customer_id,
+                        statusMessage,
+                        req.user.id,
+                        statusMessage
+                    ]
+                );
+            });
+            return res.json({ message: "Order status updated.", status: nextStatus });
+        } catch (error) {
+            return handleCommerceError(res, error, "update order status");
+        }
+    }
+);
+
+router.put(
+    "/farmer/orders/:id/payment",
+    authenticateToken,
+    requireRoles("farmer"),
+    async (req, res) => {
+        const orderId = Number(req.params.id);
+        if (!Number.isSafeInteger(orderId) || orderId < 1) {
+            return res.status(400).json({ message: "Invalid order ID." });
+        }
+        try {
+            await withTransaction(async (connection) => {
+                const [orders] = await connection.execute(
+                    `SELECT orders.id, orders.customer_id, orders.status
+                     FROM orders
+                     WHERE orders.id = ?
+                       AND EXISTS (
+                           SELECT 1 FROM order_items AS item
+                           WHERE item.order_id = orders.id AND item.farmer_id = ?
+                       )
+                     FOR UPDATE`,
+                    [orderId, req.user.id]
+                );
+                if (orders.length === 0) {
+                    throw requestError(404, "Order not found.");
+                }
+                if (orders[0].status !== "Ready for Pickup") {
+                    throw requestError(409, "Cash can only be confirmed when the order is ready for pickup.");
+                }
+                const [payments] = await connection.execute(
+                    `SELECT payment.id, payment.payment_method, payment.payment_status
+                     FROM payments AS payment
+                     WHERE payment.order_id = ?
+                     FOR UPDATE`,
+                    [orderId]
+                );
+                if (payments.length !== 1) {
+                    throw requestError(409, "This order must have exactly one payment record.");
+                }
+                if (payments[0].payment_method !== "Cash at Pickup") {
+                    throw requestError(409, "Only Cash at Pickup payments can be confirmed by the farmer.");
+                }
+                if (payments[0].payment_status !== "Pending") {
+                    throw requestError(409, "Cash payment has already been updated.");
+                }
+                const [paymentResult] = await connection.execute(
+                    `UPDATE payments SET payment_status = 'Paid', payment_date = CURRENT_TIMESTAMP
+                     WHERE id = ? AND payment_status = 'Pending'`,
+                    [payments[0].id]
+                );
+                if (paymentResult.affectedRows !== 1) {
+                    throw requestError(409, "Cash payment was already updated.");
+                }
+                await connection.execute(
+                    "INSERT INTO notifications (user_id, message) VALUES (?, ?), (?, ?)",
+                    [
+                        orders[0].customer_id,
+                        `Payment for order #${orderId} has been confirmed.`,
+                        req.user.id,
+                        `Cash payment for order #${orderId} has been confirmed.`
+                    ]
+                );
+            });
+            return res.json({ message: "Cash payment confirmed.", status: "Paid" });
+        } catch (error) {
+            return handleCommerceError(res, error, "confirm payment");
         }
     }
 );

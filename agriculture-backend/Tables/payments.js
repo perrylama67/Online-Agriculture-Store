@@ -9,6 +9,7 @@ const createPaymentsTable = (callback) => {
             order_id INT NOT NULL,
 
             payment_method ENUM(
+                'Cash at Pickup',
                 'Cash on Delivery',
                 'eSewa',
                 'Khalti',

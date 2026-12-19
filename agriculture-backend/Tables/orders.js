@@ -14,6 +14,11 @@ const createOrdersTable = (callback) => {
 
             status ENUM(
                 'Pending',
+                'Accepted',
+                'Preparing',
+                'Ready for Pickup',
+                'Completed',
+                'Rejected',
                 'Confirmed',
                 'Processing',
                 'Shipped',

@@ -225,6 +225,11 @@ CREATE TABLE IF NOT EXISTS orders (
     shipping_address TEXT NOT NULL,
     status ENUM(
         'Pending',
+        'Accepted',
+        'Preparing',
+        'Ready for Pickup',
+        'Completed',
+        'Rejected',
         'Confirmed',
         'Processing',
         'Shipped',
@@ -264,6 +269,7 @@ CREATE TABLE IF NOT EXISTS payments (
     id INT NOT NULL AUTO_INCREMENT,
     order_id INT NOT NULL,
     payment_method ENUM(
+        'Cash at Pickup',
         'Cash on Delivery',
         'eSewa',
         'Khalti',

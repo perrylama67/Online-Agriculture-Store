@@ -824,7 +824,8 @@ router.put("/payments/:id/status", async (req, res) => {
         await withTransaction(async (connection) => {
             const [payments] = await connection.execute(
                 `SELECT payment.id, payment.payment_status, payment.order_id,
-                        orders.customer_id, orders.status AS order_status
+                        payment.payment_method, orders.customer_id,
+                        orders.status AS order_status
                  FROM payments AS payment
                  INNER JOIN orders ON orders.id = payment.order_id
                  WHERE payment.id = ?
@@ -836,6 +837,18 @@ router.put("/payments/:id/status", async (req, res) => {
             }
 
             const payment = payments[0];
+            if (status === "Paid") {
+                if (payment.payment_method === "Cash at Pickup") {
+                    throw createRequestError(
+                        409,
+                        "Cash at Pickup can only be confirmed by the farmer after collection."
+                    );
+                }
+                throw createRequestError(
+                    409,
+                    "Online payments must be marked Paid by a configured backend gateway verifier."
+                );
+            }
             const allowedTransitions = {
                 Pending: ["Paid", "Failed"],
                 Paid: ["Refunded"],
@@ -853,7 +866,7 @@ router.put("/payments/:id/status", async (req, res) => {
             }
 
             await connection.execute(
-                "UPDATE payments SET payment_status = ? WHERE id = ?",
+                "UPDATE payments SET payment_status = ?, payment_date = CURRENT_TIMESTAMP WHERE id = ?",
                 [status, paymentId]
             );
             await connection.execute(
@@ -863,6 +876,19 @@ router.put("/payments/:id/status", async (req, res) => {
                     `Payment for order #${payment.order_id} is now ${status.toLowerCase()}.`
                 ]
             );
+            const [farmers] = await connection.execute(
+                "SELECT DISTINCT farmer_id FROM order_items WHERE order_id = ?",
+                [payment.order_id]
+            );
+            for (const farmer of farmers) {
+                await connection.execute(
+                    "INSERT INTO notifications (user_id, message) VALUES (?, ?)",
+                    [
+                        farmer.farmer_id,
+                        `Payment for order #${payment.order_id} is now ${status.toLowerCase()}.`
+                    ]
+                );
+            }
         });
         return res.json({ message: "Payment status updated.", status });
     } catch (error) {

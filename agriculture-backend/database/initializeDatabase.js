@@ -166,6 +166,20 @@ async function ensureProductApprovalSchema() {
     }
 }
 
+async function ensurePickupCommerceSchema() {
+    await db.promise().query(
+        `ALTER TABLE orders MODIFY COLUMN status ENUM(
+            'Pending','Accepted','Preparing','Ready for Pickup','Completed',
+            'Rejected','Cancelled','Confirmed','Processing','Shipped','Delivered'
+        ) NOT NULL DEFAULT 'Pending'`
+    );
+    await db.promise().query(
+        `ALTER TABLE payments MODIFY COLUMN payment_method ENUM(
+            'Cash at Pickup','Cash on Delivery','eSewa','Khalti','Bank Transfer'
+        ) NOT NULL`
+    );
+}
+
 async function ensureAdminAccount() {
     const adminEmail = (process.env.ADMIN_EMAIL || "admin@gmail.com").trim().toLowerCase();
     const adminPassword = process.env.ADMIN_PASSWORD || "Admin@123";
@@ -220,6 +234,7 @@ export async function initializeDatabase() {
     await ensureUserActiveColumn();
     await ensureNepalAddressSchema();
     await ensureProductApprovalSchema();
+    await ensurePickupCommerceSchema();
     await ensureAdminAccount();
     console.log("Database initialization complete.");
 }

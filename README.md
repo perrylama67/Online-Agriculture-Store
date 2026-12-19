@@ -47,7 +47,7 @@ npm install
 npm run db:init
 ```
 
-`npm run db:init` creates any missing tables, adds product approval metadata and `contact_messages` when needed, ensures `users.role` and `users.profile_picture` exist, and preserves existing administrator credentials. It is safe to run more than once.
+`npm run db:init` creates any missing tables, adds product approval metadata and `contact_messages` when needed, and preserves existing administrator credentials. It is safe to run more than once.
 
 Start the backend:
 
@@ -96,11 +96,25 @@ Uploaded images are served by the backend at `/uploads/profile-pictures/`. If th
 
 Farmers submit products with an image, category, price, quantity, unit, location, and optional description/brand. Product images are validated as actual JPG/PNG/WEBP image data, re-encoded as WEBP, and stored under `agriculture-backend/uploads/product-images/`. New and edited products start as `Pending`; only administrator-approved products with available stock are returned by the public catalog API. Editing an approved product returns it to `Pending` review.
 
-The customer and farmer dashboards use the database-backed catalog, cart, order, notification, payment, product, and dashboard APIs. Carts are stored in the existing `carts` and `cart_items` tables. Checkout creates an order, order items, a pending payment, and a delivery record in one transaction; stock is checked and reserved before the cart is cleared. Cancelling an eligible pending order restores stock. Farmers can only read or modify their own products and see order items associated with their products. Customers can only access their own cart, orders, and payments. Administrator product review and order/payment updates are protected by backend role checks.
+The customer and farmer dashboards use the database-backed catalog, cart, order, notification, payment, product, and dashboard APIs. Carts are stored in the existing `carts` and `cart_items` tables. Checkout creates orders, order items, and pending payment rows in one transaction; stock is checked and reserved before the cart is cleared. Customers collect directly from the farmer; checkout does not arrange delivery or courier service. Cancelling an eligible pending order restores stock. Farmers can only read or modify their own products and see order items associated with their products. Customers can only access their own cart, orders, and payments. Administrator product review and order/payment updates are protected by backend role checks.
 
 The admin Categories page reports categories and publication counts from existing product records; it does not create a duplicate categories table. The Reports page summarizes current customer/farmer counts, product approvals, orders, and payments from the database. The former Settings sidebar link had no corresponding page or settings model, so it was removed rather than pointing to a broken or fabricated screen.
 
-Supported payment methods are recorded in the database, but the project has no eSewa/Khalti/bank gateway credentials or payment callback integration. Those methods remain `Pending` until an administrator confirms the payment status; checkout does not claim that a real online payment has been processed.
+Checkout supports **Cash at Pickup**. eSewa and Khalti gateway checkout are not currently available; legacy payment methods remain in the database for existing records, but no gateway redirects or verification are performed. For Cash at Pickup, the farmer explicitly confirms receipt of cash. Payment status stays separate from the farmer's order progression: `Pending → Accepted → Preparing → Ready for Pickup → Completed`; unpaid orders cannot be completed, and completed sales/income are reflected in the dashboards.
+
+## Tests
+
+Run the backend tests and frontend checks:
+
+```powershell
+Set-Location agriculture-backend
+node --test
+Set-Location ..\agriculture-frontend
+npm run lint
+npm run build
+```
+
+For order workflow testing, place a Cash at Pickup order and verify the farmer can accept/reject it, advance it through preparing and ready-for-pickup, and complete it only after confirming cash received. Check that the customer and farmer receive notifications and dashboard totals update.
 
 Signed-in users and administrators can open the navbar profile menu to view their account details, request profile changes, see request status/rejection feedback, or log out. Profile changes remain pending until an administrator approves them. Only name, email, phone, address, and profile picture can be requested; account roles are never changed by this workflow. Administrators review requests at `/admin/profile-update-requests`. Request pictures are retained with their history so administrators and users can review them; submission and review messages use the existing `notifications` table.
 

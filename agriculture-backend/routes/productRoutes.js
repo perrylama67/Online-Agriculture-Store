@@ -99,7 +99,10 @@ router.get("/products", async (req, res) => {
             `SELECT product.id, product.farmer_id, product.name, product.category,
                     product.price, product.quantity, product.unit, product.description,
                     product.brand, product.stockStatus, product.location, product.image,
-                    product.created_at, farmer.name AS farmer_name
+                    product.created_at, farmer.name AS farmer_name, farmer.phone AS farmer_phone,
+                    farmer.province AS farmer_province, farmer.district AS farmer_district,
+                    farmer.municipality AS farmer_municipality, farmer.ward_number AS farmer_ward,
+                    farmer.address_line AS farmer_address_line
              FROM products AS product
              INNER JOIN users AS farmer ON farmer.id = product.farmer_id
              WHERE ${conditions.join(" AND ")}
@@ -123,7 +126,10 @@ router.get("/products/:id", async (req, res) => {
             `SELECT product.id, product.farmer_id, product.name, product.category,
                     product.price, product.quantity, product.unit, product.description,
                     product.brand, product.stockStatus, product.location, product.image,
-                    product.created_at, farmer.name AS farmer_name
+                    product.created_at, farmer.name AS farmer_name, farmer.phone AS farmer_phone,
+                    farmer.province AS farmer_province, farmer.district AS farmer_district,
+                    farmer.municipality AS farmer_municipality, farmer.ward_number AS farmer_ward,
+                    farmer.address_line AS farmer_address_line
              FROM products AS product
              INNER JOIN users AS farmer ON farmer.id = product.farmer_id
              WHERE product.id = ? AND ${availableProductFilter}`,

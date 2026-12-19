@@ -28,6 +28,9 @@ function FarmerDashboard() {
   const [errors, setErrors] = useState({});
   const [notice, setNotice] = useState("");
   const [updatingProductId, setUpdatingProductId] = useState(null);
+  const [completionOrder, setCompletionOrder] = useState(null);
+  const [cashReceivedConfirmed, setCashReceivedConfirmed] = useState(false);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const location = useLocation();
 
   const loadCart = useCallback(async () => {
@@ -45,6 +48,12 @@ function FarmerDashboard() {
   const loadOrders = useCallback(async () => {
     const result = await apiRequest("/api/farmer/orders");
     setOrders(result.orders);
+    return result;
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    const result = await apiRequest("/api/notifications");
+    setNotifications(result.notifications);
     return result;
   }, []);
 
@@ -77,7 +86,7 @@ function FarmerDashboard() {
       ["orders", loadOrders, setOrders, "orders"],
       ["cart", loadCart, setCart, "items"],
       ["catalog", () => apiRequest("/api/products"), setCatalog, "products"],
-      ["notifications", () => apiRequest("/api/notifications"), setNotifications, "notifications"]
+      ["notifications", loadNotifications, setNotifications, "notifications"]
     ];
     Promise.allSettled(resources.map(([, load]) => load()))
       .then((results) => {
@@ -103,7 +112,7 @@ function FarmerDashboard() {
     return () => {
       active = false;
     };
-  }, [loadCart, loadOrders, loadOverview]);
+  }, [loadCart, loadNotifications, loadOrders, loadOverview]);
 
   const weeklyTotal = useMemo(
     () => (overview?.weeklySales || []).reduce((total, day) => total + day.sold + day.received, 0),
@@ -116,6 +125,11 @@ function FarmerDashboard() {
     (total, item) => total + Number(item.price) * Number(item.quantity),
     0
   );
+  const completionNeedsCashConfirmation = completionOrder?.payment?.method === "Cash at Pickup" &&
+    completionOrder?.payment?.status !== "Paid";
+  const completionNeedsOnlinePayment = completionOrder &&
+    completionOrder.payment?.method !== "Cash at Pickup" &&
+    completionOrder.payment?.status !== "Paid";
   const farmerId = user?.id;
   const otherFarmerProducts = useMemo(
     () => farmerId == null
@@ -191,6 +205,30 @@ function FarmerDashboard() {
     }
   };
 
+  const updateOrderStatus = async (orderId, status, options = {}) => {
+    setErrors((previous) => ({ ...previous, operation: "" }));
+    setUpdatingOrderId(orderId);
+    try {
+      await apiRequest(`/api/farmer/orders/${orderId}/status`, {
+        method: "PUT",
+        body: { status, ...options }
+      });
+      await Promise.all([loadOrders(), loadOverview(), loadNotifications()]);
+      setNotice(status === "Completed"
+        ? `Order #${orderId}: Product Sold Successfully.`
+        : `Order #${orderId} updated to ${status}.`);
+      setCompletionOrder(null);
+      setCashReceivedConfirmed(false);
+    } catch (error) {
+      setErrors((previous) => ({
+        ...previous,
+        operation: error.message || "Unable to update the order."
+      }));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
   const cards = [
     { label: "Sales this month", value: loading ? "…" : money(overview?.monthlySales) },
     { label: "Income received", value: loading ? "…" : money(overview?.incomeReceived) },
@@ -263,7 +301,7 @@ function FarmerDashboard() {
 
           <Card title="Payments" subtitle="Payment records created from customer orders">
             <p className="text-sm text-gray-600">
-              Payment status is updated by an administrator. This application does not currently connect to eSewa or Khalti.
+              Farmers can confirm Cash at Pickup only after receiving payment. Other payment types must already be verified before an order can be completed.
             </p>
             {errors.overview && <p role="alert" className="mt-3 text-sm text-red-700">{errors.overview}</p>}
           </Card>
@@ -397,7 +435,7 @@ function FarmerDashboard() {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[560px] text-left text-sm">
                     <thead className="border-b text-gray-600">
-                      <tr><th className="py-2">Order</th><th>Customer</th><th>Products</th><th>Amount</th><th>Status</th></tr>
+                      <tr><th className="py-2">Order</th><th>Customer</th><th>Products</th><th>Amount</th><th>Status</th><th>Payment</th><th>Actions</th></tr>
                     </thead>
                     <tbody>
                       {orders.map((order) => (
@@ -406,7 +444,22 @@ function FarmerDashboard() {
                           <td>{order.customer_name}</td>
                           <td>{order.items.map((item) => `${item.name} × ${Number(item.quantity)}`).join(", ")}</td>
                           <td>{money(order.total_amount)}</td>
-                          <td>{order.status}</td>
+                          <td>{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
+                          <td>{order.payment?.method || "—"} · {order.payment?.status || "Pending"}</td>
+                          <td>
+                            <div className="flex flex-wrap gap-2">
+                              {order.status === "Pending" && (
+                                <>
+                                  <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Accepted")} className="font-semibold text-green-700 disabled:opacity-50">Accept</button>
+                                  <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Rejected")} className="font-semibold text-red-700 disabled:opacity-50">Reject</button>
+                                </>
+                              )}
+                              {order.status === "Accepted" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Preparing")} className="font-semibold text-green-700 disabled:opacity-50">Start Preparing</button>}
+                              {order.status === "Preparing" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Ready for Pickup")} className="font-semibold text-green-700 disabled:opacity-50">Goods Ready for Pickup</button>}
+                              {order.status === "Ready for Pickup" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => { setCompletionOrder(order); setCashReceivedConfirmed(false); }} className="font-semibold text-green-700 disabled:opacity-50">Confirm Product Sold</button>}
+                              {order.status === "Completed" && <span className="font-semibold text-green-700">Product Sold Successfully</span>}
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -549,6 +602,60 @@ function FarmerDashboard() {
         </Card>
 
       </main>
+      {completionOrder && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="complete-order-title">
+          <section className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="complete-order-title" className="text-xl font-bold text-green-950">Confirm Product Sold</h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Order #{completionOrder.id} · {completionOrder.payment?.method || "Payment method unavailable"} · Payment {completionOrder.payment?.status || "Pending"}
+            </p>
+            {completionNeedsOnlinePayment ? (
+              <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                Online payment has not been confirmed by the backend. The order cannot be completed until its payment status is Paid.
+              </p>
+            ) : completionNeedsCashConfirmation ? (
+              <label className="mt-4 flex items-start gap-3 rounded-lg bg-green-50 p-3 text-sm text-green-950">
+                <input
+                  type="checkbox"
+                  checked={cashReceivedConfirmed}
+                  onChange={(event) => setCashReceivedConfirmed(event.target.checked)}
+                  className="mt-1"
+                />
+                <span>I confirm that I received the full cash payment from the customer at pickup.</span>
+              </label>
+            ) : (
+              <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-900">
+                Payment is marked Paid. Confirm that the customer collected the goods to complete the order.
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => { setCompletionOrder(null); setCashReceivedConfirmed(false); }}
+                className="rounded-lg border border-gray-300 px-4 py-2 font-semibold text-gray-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  Boolean(completionNeedsOnlinePayment) ||
+                  (Boolean(completionNeedsCashConfirmation) && !cashReceivedConfirmed) ||
+                  updatingOrderId === completionOrder.id
+                }
+                onClick={() => updateOrderStatus(
+                  completionOrder.id,
+                  "Completed",
+                  { confirmCashReceived: Boolean(completionNeedsCashConfirmation) }
+                )}
+                className="rounded-lg bg-green-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {updatingOrderId === completionOrder.id ? "Confirming..." : "Confirm Product Sold"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
