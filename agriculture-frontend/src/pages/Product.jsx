@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { apiRequest, getProductImageUrl } from "../api.js";
+import { useSiteHeroImage } from "../hooks/useSiteHeroImage.js";
 import hero from "../assets/productHero.jpg";
 
 function Product() {
+  const { image: heroImage } = useSiteHeroImage("products", hero);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [categories, setCategories] = useState([]);
@@ -43,7 +45,7 @@ function Product() {
     <div>
       <section
         className="relative min-h-150 w-full flex items-center justify-center bg-cover bg-center"
-        style={{ backgroundImage: `url(${hero})` }}
+        style={{ backgroundImage: `url(${heroImage})` }}
       >
         <div aria-hidden="true" className="absolute inset-0 bg-black/70"></div>
         <div className="relative z-10 max-w-3xl px-6 text-center text-white">

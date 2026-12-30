@@ -2,13 +2,15 @@ import hero from "../assets/AboutHero.jpg";
 import story from "../assets/AboutStory.jpg";
 import mission from "../assets/mission.jpg";
 import vission from "../assets/vissionImage.jpg";
+import { useSiteHeroImage } from "../hooks/useSiteHeroImage.js";
 
 function About() {
+  const { image: heroImage } = useSiteHeroImage("about", hero);
   return (
     <div>
       <section
         className="relative mb-2 h-100 w-full flex items-center justify-center bg-cover bg-center"
-        style={{ backgroundImage: `url(${hero})` }}
+        style={{ backgroundImage: `url(${heroImage})` }}
       >
         <div aria-hidden="true" className="absolute inset-0 bg-black/70"></div>
 

@@ -154,7 +154,7 @@ function Checkout() {
   return (
     <main className="min-h-screen bg-green-50 p-4 sm:p-8">
       <div className="mx-auto max-w-5xl">
-        <Link to={role === "farmer" ? "/farmer#farmer-cart" : "/customer#cart"} className="font-semibold text-green-800">← Back to cart</Link>
+        <Link to={role === "farmer" ? "/farmer#farmer-cart" : "/customer#cart"} className="font-semibold text-green-800">Back to cart</Link>
         <h1 className="mt-4 text-3xl font-bold text-green-950">Checkout</h1>
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-100 p-3 text-red-800">{error}</p>}
         {loading ? (

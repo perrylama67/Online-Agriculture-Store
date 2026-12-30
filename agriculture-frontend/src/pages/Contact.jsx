@@ -1,8 +1,10 @@
 
 import { useState } from "react";
 import { apiRequest } from "../api.js";
+import { useSiteHeroImage } from "../hooks/useSiteHeroImage.js";
 import hero from '../assets/ContactHero.png';
 function Contact() {
+  const { image: heroImage } = useSiteHeroImage("contact", hero);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -93,7 +95,7 @@ function Contact() {
     <div>
       <section
   className="relative mb-2 h-120 w-full flex items-center justify-center bg-cover bg-center"
-  style={{ backgroundImage: `url(${hero})` }}
+  style={{ backgroundImage: `url(${heroImage})` }}
 >
   {/* Dark overlay */}
   <div className="absolute inset-0 bg-black/50"></div>
@@ -250,7 +252,7 @@ function Contact() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-100 bg-green-700 hover:bg-green-800 mb-6 text-white font-semibold py-3 rounded-lg transition duration-300 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mx-auto block w-50 bg-green-700 hover:bg-green-800 mb-6 text-white font-semibold py-3 rounded-lg transition duration-300 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? "Sending..." : "Send Message"}
             </button>

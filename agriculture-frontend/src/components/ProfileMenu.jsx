@@ -258,7 +258,8 @@ function ProfileMenu() {
             </div>
           </div>
 
-          <div className="overflow-y-auto p-4">
+          {(!isAdmin || loading || error || notice) && (
+            <div className="overflow-y-auto p-4">
             {loading && <p className="text-sm text-gray-500">Loading profile...</p>}
             {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             {notice && <p role="status" className="mb-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
@@ -409,7 +410,8 @@ function ProfileMenu() {
                 </button>
               </form>
             )}
-          </div>
+            </div>
+          )}
 
           <div className="border-t border-gray-100 p-3">
             <button

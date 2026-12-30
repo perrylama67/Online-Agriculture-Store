@@ -198,9 +198,9 @@ function TransactionHistory({ showTitle = true }) {
           No completed transactions yet. Your sales history will appear here once customers collect and pay for their orders.
         </p>
       ) : (
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-sm">
-            <thead className="border-b bg-gray-50 text-gray-600">
+        <div className="mt-6 overflow-x-auto rounded-lg shadow-sm">
+          <table className="w-full min-w-245 border-collapse text-left text-sm">
+            <thead className="bg-green-800 text-white">
               <tr>
                 <th className="px-3 py-3">Transaction ID</th>
                 <th className="px-3 py-3">Date and Time</th>
@@ -218,7 +218,7 @@ function TransactionHistory({ showTitle = true }) {
                 <tr
                   key={transaction.transactionItemId}
                   onClick={() => openDetails(transaction)}
-                  className="cursor-pointer border-b last:border-0 hover:bg-green-50"
+                  className="cursor-pointer border-b border-gray-200 hover:bg-green-50"
                   tabIndex="0"
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") openDetails(transaction);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { apiRequest, getProductImageUrl } from '../api.js';
+import { useSiteHeroImage } from '../hooks/useSiteHeroImage.js';
 import hero from '../assets/HomeHero.png';
 import vegetable from '../assets/vegetable.jpg';
 import Fruit from '../assets/fruits.jpg';
@@ -17,6 +18,8 @@ function Home() {
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState('');
+  const { image: heroImage } = useSiteHeroImage("home", hero);
+  const { image: farmerHeroImage } = useSiteHeroImage("farmers", Farmer);
 
   useEffect(() => {
     apiRequest('/api/products')
@@ -29,7 +32,7 @@ function Home() {
 <div className="">   
 <section
   className="relative min-h-150 w-full flex items-center justify-center bg-cover bg-center"
-  style={{ backgroundImage: `url(${hero})` }}
+  style={{ backgroundImage: `url(${heroImage})` }}
 >
   {/* Dark overlay */}
   <div className="absolute inset-0 bg-black/50"></div>
@@ -223,7 +226,7 @@ function Home() {
 <section className=" mt-4 mb-4 relative flex h-64 w-full items-center justify-end overflow-hidden">
   {/* Background image inside text */}
  <img
-  src={Farmer}
+  src={farmerHeroImage}
   alt="Local Farmer"
   className="absolute inset-0 h-full w-full object-cover object-center "
 />

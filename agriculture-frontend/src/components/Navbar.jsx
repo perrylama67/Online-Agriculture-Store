@@ -105,7 +105,7 @@ function Navbar() {
           <Link to={navigation.products}>Products</Link>
           <Link to={navigation.about}>About</Link>
           <Link to={navigation.contact}>Contact</Link>
-          <Link to={navigation.cart}>Cart</Link>
+          {isDashboardRoute && <Link to={navigation.cart}>Cart</Link>}
         </div>
         {authenticated ? (
           <ProfileMenu />

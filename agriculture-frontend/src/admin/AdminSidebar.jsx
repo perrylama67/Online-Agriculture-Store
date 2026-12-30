@@ -15,6 +15,7 @@ function AdminSidebar() {
     { name: "Categories", path: "/admin/categories" },
     { name: "Reports", path: "/admin/reports" },
     { name: "Manage Logo", path: "/admin/settings/branding" },
+    { name: "Manage Hero Images", path: "/admin/settings/hero-images" },
   ];
 
   return (

@@ -8,8 +8,12 @@ import {
 import CustomerPageLayout from "./CustomerPageLayout.jsx";
 import About from "../pages/About.jsx";
 import Contact from "../pages/Contact.jsx";
+import customerHeroBanner from "../assets/customer-hero-banner.png";
+import { useSiteHeroImage } from "../hooks/useSiteHeroImage.js";
 
 function Customer() {
+  const { image: customerHeroImage, isCustom: hasCustomCustomerHero } =
+    useSiteHeroImage("customer-dashboard", customerHeroBanner);
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState([]);
@@ -431,27 +435,47 @@ function Customer() {
     <CustomerPageLayout>
       <main className="w-full p-4 md:p-8">
         <header className="mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-green-950">Customer Dashboard</h1>
-            <p className="text-gray-500">Welcome back! Shop approved products from local farmers.</p>
-          </div>
+          <section
+            id="dashboard"
+            aria-label="Fresh from Our Farms"
+            className={`relative mb-8 w-full overflow-hidden rounded-2xl shadow-lg ${
+              hasCustomCustomerHero
+                ? "flex min-h-52 items-center bg-cover bg-center p-8 text-white"
+                : "aspect-[1072/256] min-h-40 bg-cover bg-left md:min-h-0"
+            }`}
+            style={{ backgroundImage: `url(${customerHeroImage})` }}
+          >
+            {hasCustomCustomerHero ? (
+              <>
+                <div aria-hidden="true" className="absolute inset-0 bg-black/30" />
+                <div className="relative z-10">
+                  <h2 className="text-3xl font-bold">Fresh from Our Farms!</h2>
+                  <p className="mt-3 max-w-xl text-green-100">
+                    Buy approved products currently available from local farmers.
+                  </p>
+                  <a href="#products" className="mt-5 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-green-800 hover:bg-green-100">
+                    Start Shopping
+                  </a>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="sr-only">Fresh from Our Farms!</h2>
+                <p className="sr-only">Buy approved products currently available from local farmers.</p>
+                <a
+                  href="#products"
+                  aria-label="Start Shopping"
+                  className="absolute left-[10%] top-[58%] h-[19%] w-[30%] rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-green-700 md:left-[5%] md:w-[15%]"
+                >
+                  <span className="sr-only">Start Shopping</span>
+                </a>
+              </>
+            )}
+          </section>
         </header>
 
         {operationError && <p role="alert" className="mb-4 rounded-lg bg-red-100 p-3 text-red-800">{operationError}</p>}
         {notice && <p role="status" className="mb-4 rounded-lg bg-green-100 p-3 text-green-800">{notice}</p>}
-
-        <section
-          id="dashboard"
-          className="mb-8 rounded-2xl bg-linear-to-r from-green-900 to-green-600 p-8 text-white shadow-lg"
-        >
-          <h2 className="text-3xl font-bold">Fresh from Our Farms!</h2>
-          <p className="mt-3 max-w-xl text-green-100">
-            Buy approved products currently available from local farmers.
-          </p>
-          <a href="#products" className="mt-5 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-green-800 hover:bg-green-100">
-            Start Shopping 
-          </a>
-        </section>
 
         <section className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl bg-white p-6 shadow-sm">
@@ -463,18 +487,18 @@ function Customer() {
           </div>
           <div className="rounded-xl bg-white p-6 shadow-sm">
             <p className="text-gray-500">Cart Items</p>
-            <h2 className="mt-2 text-3xl font-bold text-blue-600">{cartCount}</h2>
+            <h2 className="mt-2 text-3xl font-bold text-green-700">{cartCount}</h2>
             {loadErrors.cart && <p role="alert" className="mt-2 text-sm text-red-700">{loadErrors.cart}</p>}
           </div>
           <div className="rounded-xl bg-white p-6 shadow-sm">
             <p className="text-gray-500">Total Spent</p>
-            <h2 className="mt-2 text-3xl font-bold text-orange-500">
+            <h2 className="mt-2 text-3xl font-bold text-green-700">
               {loading ? "…" : `Rs. ${Number(summary?.totalSpent || 0).toLocaleString()}`}
             </h2>
           </div>
           <div className="rounded-xl bg-white p-6 shadow-sm">
             <p className="text-gray-500">Favorite Farmer</p>
-            <h2 className="mt-2 text-xl font-bold text-purple-700">
+            <h2 className="mt-2 text-xl font-bold text-green-700">
               {loading ? "…" : summary?.favoriteFarmer || "—"}
             </h2>
           </div>
