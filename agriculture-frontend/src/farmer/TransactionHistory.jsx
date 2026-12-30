@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiDollarSign, FiPackage, FiSearch } from "react-icons/fi";
+import { FiSearch } from "react-icons/fi";
 import { apiRequest } from "../api.js";
 
 const money = (amount) => `Rs. ${Number(amount || 0).toLocaleString("en-IN")}`;
@@ -99,10 +99,7 @@ function TransactionHistory({ showTitle = true }) {
 
       <div className="mt-5 grid gap-4 md:grid-cols-2">
         <article className="rounded-xl border border-green-100 bg-green-50 p-5">
-          <div className="flex items-center gap-3">
-            <span className="rounded-lg bg-green-700 p-2 text-white"><FiPackage aria-hidden="true" /></span>
-            <h3 className="font-bold text-green-950">Sold Goods</h3>
-          </div>
+          <h3 className="font-bold text-green-950">Sold Goods</h3>
           {loading && !summary ? (
             <p className="mt-5 text-sm text-gray-500">Loading today's sales...</p>
           ) : (
@@ -138,10 +135,7 @@ function TransactionHistory({ showTitle = true }) {
         </article>
 
         <article className="rounded-xl border border-amber-100 bg-amber-50 p-5">
-          <div className="flex items-center gap-3">
-            <span className="rounded-lg bg-amber-500 p-2 text-white"><FiDollarSign aria-hidden="true" /></span>
-            <h3 className="font-bold text-green-950">Income Made</h3>
-          </div>
+          <h3 className="font-bold text-green-950">Income Made</h3>
           {loading && !summary ? (
             <p className="mt-5 text-sm text-gray-500">Loading income...</p>
           ) : (

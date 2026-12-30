@@ -3,7 +3,7 @@ import test from "node:test";
 import {
     diversifyRecommendations,
     rankRecommendations
-} from "../lib/recommendations.js";
+} from "../../algorithms/index.js";
 
 function product(id, name, category, overrides = {}) {
     return {

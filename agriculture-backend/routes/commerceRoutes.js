@@ -5,7 +5,7 @@ import { withTransaction } from "../database/withTransaction.js";
 import {
     diversifyRecommendations,
     rankRecommendations
-} from "../lib/recommendations.js";
+} from "../../algorithms/index.js";
 import { canCompleteOrder, farmerOrderTransitions } from "../lib/orderWorkflow.js";
 import { createSaleNotifications } from "../lib/saleNotifications.js";
 

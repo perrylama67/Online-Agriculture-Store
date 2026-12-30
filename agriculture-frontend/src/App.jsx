@@ -27,6 +27,7 @@ import AdminRoute from "./admin/AdminRoute";
 import ProfileUpdateRequests from "./admin/ProfileUpdateRequests";
 import AdminCategories from "./admin/AdminCategories";
 import AdminReports from "./admin/AdminReports";
+import AdminBranding from "./admin/AdminBranding";
 
 import Customer from "./customer/Customer";
 import CustomerPageLayout from "./customer/CustomerPageLayout";
@@ -72,9 +73,10 @@ function App() {
           <Route path="/admin/users/:id/edit" element={<AdminRoute><AdminLayout><EditUser /></AdminLayout></AdminRoute>} />
           <Route path="/admin/products" element={<AdminRoute><AdminLayout><ManageProduct /></AdminLayout></AdminRoute>} />
           <Route path="/admin/orders" element={<AdminRoute><AdminLayout><ManageOrder /></AdminLayout></AdminRoute>} />
-          <Route path="/admin/profile-update-requests" element={<AdminRoute><AdminLayout><ProfileUpdateRequests /></AdminLayout></AdminRoute>} />
+          <Route path="/admin/profile-update-requests" element={<AdminRoute><AdminLayout><ProfileUpdateRequests/></AdminLayout></AdminRoute>} />
           <Route path="/admin/categories" element={<AdminRoute><AdminLayout><AdminCategories /></AdminLayout></AdminRoute>} />
           <Route path="/admin/reports" element={<AdminRoute><AdminLayout><AdminReports /></AdminLayout></AdminRoute>} />
+          <Route path="/admin/settings/branding" element={<AdminRoute><AdminLayout><AdminBranding /></AdminLayout></AdminRoute>} />
           <Route path="/admin/about" element={<AdminRoute><AdminLayout><About /></AdminLayout></AdminRoute>} />
           <Route path="/admin/contact" element={<AdminRoute><AdminLayout><Contact /></AdminLayout></AdminRoute>} />
           <Route path="/admin/cart" element={<AdminRoute><AdminLayout><Cart /></AdminLayout></AdminRoute>} />
@@ -99,7 +101,7 @@ function App() {
                       to="/farmer"
                       className="rounded-lg border border-green-700 bg-white px-4 py-2 font-semibold text-green-800 transition hover:bg-green-50"
                     >
-                      ← Back to Dashboard
+                      Back to Dashboard
                     </Link>
                   </div>
                   <TransactionHistory showTitle={false} />

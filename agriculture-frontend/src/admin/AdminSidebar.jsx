@@ -14,6 +14,7 @@ function AdminSidebar() {
     { name: "Profile Update Requests", path: "/admin/profile-update-requests" },
     { name: "Categories", path: "/admin/categories" },
     { name: "Reports", path: "/admin/reports" },
+    { name: "Manage Logo", path: "/admin/settings/branding" },
   ];
 
   return (
@@ -45,7 +46,7 @@ function AdminSidebar() {
             className={({ isActive }) =>
               `block rounded-lg px-4 py-3 transition ${
                 isActive
-                  ? "bg-green-600 text-white font-bold"
+                  ? "bg-green-600 text-white"
                   : "text-green-100 hover:bg-green-800"
               }`
             }

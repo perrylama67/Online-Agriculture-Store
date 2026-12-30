@@ -394,8 +394,8 @@ function Customer() {
   };
 
   const renderProductCard = (product, showCategory = false) => (
-    <article key={product.id} className="overflow-hidden rounded-xl border border-gray-200 transition hover:-translate-y-1 hover:shadow-lg">
-      <Link to={`/product/${product.id}`} className="block">
+    <article key={product.id} className="flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 transition hover:-translate-y-1 hover:shadow-lg">
+      <Link to={`/product/${product.id}`} className="flex flex-col">
         {product.image ? (
           <img src={getProductImageUrl(product.image)} alt={product.name} className="h-40 w-full object-cover" />
         ) : (
@@ -415,7 +415,7 @@ function Customer() {
           <p className="text-sm text-gray-500">{product.farmer_name} · {product.location}</p>
         </div>
       </Link>
-      <div className="px-4 pb-4">
+      <div className="mt-auto px-4 pb-4">
         <button
           type="button"
           onClick={() => addToCart(product)}
@@ -449,7 +449,7 @@ function Customer() {
             Buy approved products currently available from local farmers.
           </p>
           <a href="#products" className="mt-5 inline-block rounded-lg bg-white px-6 py-3 font-semibold text-green-800 hover:bg-green-100">
-            Start Shopping →
+            Start Shopping 
           </a>
         </section>
 
@@ -554,7 +554,7 @@ function Customer() {
         </section>
 
         <section id="farmer" className="mb-8 rounded-xl bg-white p-6 shadow-sm">
-          <h2 className="mb-5 text-2xl font-bold text-green-950">👨‍🌾 Farmers in the Marketplace</h2>
+          <h2 className="mb-5 text-2xl font-bold text-green-950">Farmers in the Marketplace</h2>
           {farmers.length === 0 ? (
             <p className="text-gray-600">Farmer details will appear when published products are available.</p>
           ) : (
@@ -569,81 +569,83 @@ function Customer() {
           )}
         </section>
 
-        <section id="orders" className="mb-8 overflow-x-auto rounded-xl bg-white p-6 shadow-sm">
-          <h2 className="mb-5 text-2xl font-bold text-green-950">📦 My Orders</h2>
+        <section id="orders" className="mb-8 rounded-xl bg-white p-6 shadow-sm">
+          <h2 className="mb-5 text-2xl font-bold text-green-950">My Orders</h2>
           {loadErrors.orders && <p role="alert" className="mb-3 text-red-700">{loadErrors.orders}</p>}
           {!loadErrors.orders && orders.length === 0 ? (
             <p className="text-gray-600">You have not placed any orders yet.</p>
           ) : (
-            <table className="w-full min-w-[900px] text-left">
-              <thead className="bg-green-100">
-                <tr>
-                  <th className="p-3">Order</th>
-                  <th className="p-3">Products</th>
-                  <th className="p-3">Amount</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Payment</th>
-                  <th className="p-3">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((order) => (
-                  <tr key={order.id} className="border-b">
-                    <td className="p-3">#{order.id}</td>
-                    <td className="p-3">
-                      <div className="space-y-2">
-                        {order.items.map((item) => (
-                          <div key={item.id} className="flex flex-wrap items-center gap-2">
-                            <span>{item.name} ({item.quantity} {item.unit})</span>
-                            {order.status === "Completed" && order.payment?.status === "Paid" && (
-                              item.review ? (
-                                <button
-                                  type="button"
-                                  onClick={() => startRatingFromOrder(order, item)}
-                                  className="rounded-md px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
-                                >
-                                  ⭐ Your Rating: {item.review.rating}/5 · Edit
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => startRatingFromOrder(order, item)}
-                                  className="rounded-md px-2 py-1 text-xs font-semibold text-green-800 hover:bg-green-50"
-                                >
-                                  ⭐ Rate Product
-                                </button>
-                              )
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="p-3">Rs. {Number(order.total_amount).toLocaleString()}</td>
-                    <td className="p-3">{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
-                    <td className="p-3">{order.payment?.status || "Pending"}</td>
-                    <td className="p-3">
-                      {order.status === "Pending" && (
-                        <button type="button" onClick={() => cancelOrder(order.id)} className="text-sm font-semibold text-red-700 underline">
-                          Cancel
-                        </button>
-                      )}
-                    </td>
+            <div className="overflow-x-auto rounded-lg shadow-sm">
+              <table className="w-full min-w-225 border-collapse text-left text-sm">
+                <thead className="bg-green-800 text-white">
+                  <tr>
+                    <th className="p-3">Order</th>
+                    <th className="p-3">Products</th>
+                    <th className="p-3">Amount</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3">Payment</th>
+                    <th className="p-3">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {orders.map((order) => (
+                    <tr key={order.id} className="border-b border-gray-200 last:border-b-0">
+                      <td className="p-3">#{order.id}</td>
+                      <td className="p-3">
+                        <div className="space-y-2">
+                          {order.items.map((item) => (
+                            <div key={item.id} className="flex flex-wrap items-center gap-2">
+                              <span>{item.name} ({item.quantity} {item.unit})</span>
+                              {order.status === "Completed" && order.payment?.status === "Paid" && (
+                                item.review ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => startRatingFromOrder(order, item)}
+                                    className="rounded-md px-2 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                                  >
+                                    ⭐ Your Rating: {item.review.rating}/5 · Edit
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => startRatingFromOrder(order, item)}
+                                    className="rounded-md px-2 py-1 text-xs font-semibold text-green-800 hover:bg-green-50"
+                                  >
+                                    ⭐ Rate Product
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="p-3">Rs. {Number(order.total_amount).toLocaleString()}</td>
+                      <td className="p-3">{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
+                      <td className="p-3">{order.payment?.status || "Pending"}</td>
+                      <td className="p-3">
+                        {order.status === "Pending" && (
+                          <button type="button" onClick={() => cancelOrder(order.id)} className="text-sm font-semibold text-red-700 underline">
+                            Cancel
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 
         <section id="payments" className="mb-8 rounded-xl bg-white p-6 shadow-sm">
-          <h2 className="mb-5 text-2xl font-bold text-green-950">💳 Payments</h2>
+          <h2 className="mb-5 text-2xl font-bold text-green-950">Payments</h2>
           {loadErrors.payments && <p role="alert" className="mb-3 text-red-700">{loadErrors.payments}</p>}
           {!loadErrors.payments && payments.length === 0 ? (
             <p className="text-gray-600">Payments will appear here after you place an order.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[540px] text-left">
-                <thead className="bg-green-100">
+            <div className="overflow-x-auto rounded-lg shadow-sm">
+              <table className="w-full min-w-135 border-collapse text-left text-sm">
+                <thead className="bg-green-800 text-white">
                   <tr>
                     <th className="p-3">Order</th>
                     <th className="p-3">Method</th>
@@ -654,7 +656,7 @@ function Customer() {
                 </thead>
                 <tbody>
                   {payments.map((payment) => (
-                    <tr key={payment.id} className="border-b">
+                    <tr key={payment.id} className="border-b border-gray-200 last:border-b-0">
                       <td className="p-3">#{payment.order_id}</td>
                       <td className="p-3">{payment.payment_method}</td>
                       <td className="p-3">Rs. {Number(payment.amount).toLocaleString()}</td>
@@ -679,7 +681,7 @@ function Customer() {
       </main>
       {ratingFlowStage && (
         <div
-          className="rating-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4"
+          className="rating-modal-backdrop fixed inset-0 z-70 flex items-center justify-center bg-black/55 p-4"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !ratingSubmitting) closeRatingFlow();
           }}
@@ -812,10 +814,10 @@ function Customer() {
             {ratingFlowStage === "thank-you" && (
               <div className="text-center">
                 <h2 id="rating-dialog-title" className="text-2xl font-bold text-green-950">
-                  ✅ Thank You for Your Feedback!
+                Thank You for Your Feedback!
                 </h2>
                 <p className="mt-4 leading-relaxed text-gray-700">
-                  Your rating has been submitted successfully! 🌱 Thank you for helping us improve our Agriculture Store.
+                  Your rating has been submitted successfully! Thank you for helping us improve our Agriculture Store.
                   Your feedback helps other customers discover better products and contributes to more personalized recommendations.
                 </p>
                 <button

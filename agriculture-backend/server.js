@@ -16,6 +16,8 @@ import farmerRoutes from "./routes/farmerRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
 import ratingRoutes from "./routes/ratingRoutes.js";
+import siteSettingsRoutes from "./routes/siteSettingsRoutes.js";
+import { siteBrandingDirectory } from "./middleware/siteLogoUpload.js";
 
 const app = express();
 const backendDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +57,17 @@ app.use(
         }
     })
 );
+app.use(
+    "/uploads/site-branding",
+    express.static(siteBrandingDirectory, {
+        dotfiles: "deny",
+        index: false,
+        setHeaders: (response) => {
+            response.set("X-Content-Type-Options", "nosniff");
+            response.set("Cache-Control", "no-store");
+        }
+    })
+);
 
 app.get("/", (req, res) => {
     res.send("Welcome to Online Agriculture Store Backend!");
@@ -69,6 +82,7 @@ app.use("/api/farmer", farmerRoutes);
 app.use("/api", notificationRoutes);
 app.use("/api", contactRoutes);
 app.use("/api", ratingRoutes);
+app.use("/api/settings", siteSettingsRoutes);
 app.use("/api/admin", adminRoutes);
 
 const startServer = async () => {

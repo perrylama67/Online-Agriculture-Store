@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { apiRequest } from "../api.js";
+import { apiRequest, getProfilePictureUrl } from "../api.js";
 
 function isActive(user) {
   return Number(user.is_active) === 1;
@@ -17,6 +17,7 @@ function UserTable({ title, users, loading, searchActive, changingStatusId, onTo
           <thead className="bg-green-800 text-white">
             <tr>
               <th className="p-3">Name</th>
+              <th className="p-3">Profile picture</th>
               <th className="p-3">Email</th>
               <th className="p-3">Phone</th>
               <th className="p-3">Role</th>
@@ -28,6 +29,13 @@ function UserTable({ title, users, loading, searchActive, changingStatusId, onTo
             {users.map((user) => (
               <tr key={user.id} className="border-b border-gray-200">
                 <td className="p-3">{user.name}</td>
+                <td className="p-3">
+                  <img
+                    src={getProfilePictureUrl(user.profile_picture)}
+                    alt={`${user.name}'s profile picture`}
+                    className="h-10 w-10 rounded-full object-cover"
+                  />
+                </td>
                 <td className="p-3">{user.email}</td>
                 <td className="p-3">{user.phone}</td>
                 <td className="p-3">
@@ -68,7 +76,7 @@ function UserTable({ title, users, loading, searchActive, changingStatusId, onTo
             ))}
             {!loading && users.length === 0 && (
               <tr>
-                <td className="p-3 text-gray-500" colSpan="6">
+                <td className="p-3 text-gray-500" colSpan="7">
                   {searchActive
                     ? `No matching ${userType} found.`
                     : `No ${userType} found.`}
@@ -76,7 +84,7 @@ function UserTable({ title, users, loading, searchActive, changingStatusId, onTo
               </tr>
             )}
             {loading && (
-              <tr><td className="p-3 text-gray-500" colSpan="6">Loading users...</td></tr>
+              <tr><td className="p-3 text-gray-500" colSpan="7">Loading users...</td></tr>
             )}
           </tbody>
         </table>

@@ -268,7 +268,6 @@ function FarmerDashboard() {
               </span>
               <span className="text-sm font-bold sm:text-base">Transaction History</span>
             </span>
-            <span aria-hidden="true" className="text-xl font-bold transition-transform duration-200 group-hover:translate-x-1">→</span>
           </Link>
         </div>
 
@@ -285,18 +284,23 @@ function FarmerDashboard() {
           <div className="lg:col-span-2">
             <Card title="Recent payments">
               {overview?.recentPayments?.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] text-left text-sm">
-                    <thead className="border-b text-gray-600">
-                      <tr><th className="py-2">Customer</th><th>Amount</th><th>Method</th><th>Status</th></tr>
+                <div className="overflow-x-auto rounded-lg shadow-sm">
+                  <table className="w-full min-w-[480px] border-collapse text-left text-sm">
+                    <thead className="bg-green-800 text-white">
+                      <tr>
+                        <th className="p-3">Customer</th>
+                        <th className="p-3">Amount</th>
+                        <th className="p-3">Method</th>
+                        <th className="p-3">Status</th>
+                      </tr>
                     </thead>
                     <tbody>
                       {overview.recentPayments.map((payment) => (
-                        <tr key={`${payment.orderId}-${payment.date}`} className="border-b last:border-0">
-                          <td className="py-3 font-semibold">{payment.customer}</td>
-                          <td>{money(payment.amount)}</td>
-                          <td className="text-gray-600">{payment.method}</td>
-                          <td>{payment.status}</td>
+                        <tr key={`${payment.orderId}-${payment.date}`} className="border-b border-gray-200 last:border-b-0">
+                          <td className="p-3 font-semibold">{payment.customer}</td>
+                          <td className="p-3">{money(payment.amount)}</td>
+                          <td className="p-3 text-gray-600">{payment.method}</td>
+                          <td className="p-3">{payment.status}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -318,15 +322,21 @@ function FarmerDashboard() {
                 <p className="py-6 text-center text-gray-600">No products available. Start by adding your first product.</p>
               )}
               {overview?.products?.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-sm">
-                    <thead className="border-b text-gray-600">
-                      <tr><th className="py-2">Product</th><th>Price</th><th>Stock</th><th>Approval</th><th>Action</th></tr>
+                <div className="overflow-x-auto rounded-lg shadow-sm">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                    <thead className="bg-green-800 text-white">
+                      <tr>
+                        <th className="p-3">Product</th>
+                        <th className="p-3">Price</th>
+                        <th className="p-3">Stock</th>
+                        <th className="p-3">Approval</th>
+                        <th className="p-3">Action</th>
+                      </tr>
                     </thead>
                     <tbody>
                       {overview.products.map((product) => (
-                        <tr key={product.id} className="border-b last:border-0">
-                          <td className="py-3">
+                        <tr key={product.id} className="border-b border-gray-200 last:border-b-0">
+                          <td className="p-3">
                             <div className="flex items-center gap-3">
                               {product.image && <img src={getProductImageUrl(product.image)} alt="" className="h-12 w-12 rounded-lg object-cover" />}
                               <div>
@@ -340,9 +350,9 @@ function FarmerDashboard() {
                               </div>
                             </div>
                           </td>
-                          <td>{money(product.price)} / {product.unit}</td>
-                          <td>{Number(product.quantity)} · {product.stockStatus}</td>
-                          <td>
+                          <td className="p-3">{money(product.price)} / {product.unit}</td>
+                          <td className="p-3">{Number(product.quantity)} · {product.stockStatus}</td>
+                          <td className="p-3">
                             <span className={`rounded-full px-2 py-1 text-xs font-semibold ${
                               product.approval_status === "Approved"
                                 ? "bg-green-100 text-green-800"
@@ -352,7 +362,7 @@ function FarmerDashboard() {
                             }`}>{product.approval_status}</span>
                             {product.approval_reason && <p className="mt-1 max-w-48 text-xs text-red-700">{product.approval_reason}</p>}
                           </td>
-                          <td>
+                          <td className="p-3">
                             <div className="flex gap-2">
                               <Link to={`/farmer/AddProduct?edit=${product.id}`} className="font-semibold text-green-800 underline">Edit</Link>
                               <button
@@ -397,21 +407,29 @@ function FarmerDashboard() {
               {!errors.orders && orders.length === 0 ? (
                 <p className="py-4 text-sm text-gray-500">No orders for your products yet.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-left text-sm">
-                    <thead className="border-b text-gray-600">
-                      <tr><th className="py-2">Order</th><th>Customer</th><th>Products</th><th>Amount</th><th>Status</th><th>Payment</th><th>Actions</th></tr>
+                <div className="overflow-x-auto rounded-lg shadow-sm">
+                  <table className="w-full min-w-[850px] border-collapse text-left text-sm">
+                    <thead className="bg-green-800 text-white">
+                      <tr>
+                        <th className="p-3">Order</th>
+                        <th className="p-3">Customer</th>
+                        <th className="p-3">Products</th>
+                        <th className="p-3">Amount</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3">Payment</th>
+                        <th className="p-3">Actions</th>
+                      </tr>
                     </thead>
                     <tbody>
                       {orders.map((order) => (
-                        <tr key={order.id} className="border-b last:border-0">
-                          <td className="py-3">#{order.id}</td>
-                          <td>{order.customer_name}</td>
-                          <td>{order.items.map((item) => `${item.name} × ${Number(item.quantity)}`).join(", ")}</td>
-                          <td>{money(order.total_amount)}</td>
-                          <td>{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
-                          <td>{order.payment?.method || "—"} · {order.payment?.status || "Pending"}</td>
-                          <td>
+                        <tr key={order.id} className="border-b border-gray-200 last:border-b-0">
+                          <td className="p-3">#{order.id}</td>
+                          <td className="p-3">{order.customer_name}</td>
+                          <td className="p-3">{order.items.map((item) => `${item.name} × ${Number(item.quantity)}`).join(", ")}</td>
+                          <td className="p-3">{money(order.total_amount)}</td>
+                          <td className="p-3">{order.status === "Completed" ? "Product Sold Successfully" : order.status}</td>
+                          <td className="p-3">{order.payment?.method || "—"} · {order.payment?.status || "Pending"}</td>
+                          <td className="p-3">
                             <div className="flex flex-wrap gap-2">
                               {order.status === "Pending" && (
                                 <>
@@ -443,14 +461,26 @@ function FarmerDashboard() {
 
         <Card title="Top Customers" subtitle="Based on orders for your products">
           {overview?.topCustomers?.length ? (
-            <ul>
-              {overview.topCustomers.map((customer) => (
-                <li key={customer.id} className="flex items-center justify-between border-b py-3 last:border-0">
-                  <div><p className="text-sm font-semibold">{customer.name}</p><p className="text-xs text-gray-600">{customer.orders} orders</p></div>
-                  <p className="text-sm font-bold">{money(customer.total)}</p>
-                </li>
-              ))}
-            </ul>
+            <div className="overflow-x-auto rounded-lg shadow-sm">
+              <table className="w-full min-w-[420px] border-collapse text-left text-sm">
+                <thead className="bg-green-800 text-white">
+                  <tr>
+                    <th className="p-3">Customer</th>
+                    <th className="p-3">Orders</th>
+                    <th className="p-3">Total spent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overview.topCustomers.map((customer) => (
+                    <tr key={customer.id} className="border-b border-gray-200 last:border-b-0">
+                      <td className="p-3 font-semibold">{customer.name}</td>
+                      <td className="p-3">{customer.orders}</td>
+                      <td className="p-3">{money(customer.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : <p className="text-sm text-gray-500">Customer activity will appear after your products are ordered.</p>}
         </Card>
 
