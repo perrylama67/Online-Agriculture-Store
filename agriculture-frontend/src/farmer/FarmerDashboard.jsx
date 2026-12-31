@@ -323,7 +323,7 @@ function FarmerDashboard() {
               )}
               {overview?.products?.length > 0 && (
                 <div className="overflow-x-auto rounded-lg shadow-sm">
-                  <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                  <table className="w-full min-w-170 border-collapse text-left text-sm">
                     <thead className="bg-green-800 text-white">
                       <tr>
                         <th className="p-3">Product</th>
@@ -364,12 +364,12 @@ function FarmerDashboard() {
                           </td>
                           <td className="p-3">
                             <div className="flex gap-2">
-                              <Link to={`/farmer/AddProduct?edit=${product.id}`} className="font-semibold text-green-800 underline">Edit</Link>
+                              <Link to={`/farmer/AddProduct?edit=${product.id}`} className="font-semibold text-white bg-green-500 rounded ">Edit</Link>
                               <button
                                 type="button"
                                 disabled={updatingProductId === product.id}
                                 onClick={() => removeProduct(product)}
-                                className="font-semibold text-red-700 underline disabled:opacity-50"
+                                className="font-semibold text-white bg-red-500 rounded disabled:opacity-50"
                               >
                                 Delete
                               </button>
@@ -408,7 +408,7 @@ function FarmerDashboard() {
                 <p className="py-4 text-sm text-gray-500">No orders for your products yet.</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg shadow-sm">
-                  <table className="w-full min-w-[850px] border-collapse text-left text-sm">
+                  <table className="w-full min-w-full border-collapse text-left text-sm">
                     <thead className="bg-green-800 text-white">
                       <tr>
                         <th className="p-3">Order</th>
@@ -433,13 +433,13 @@ function FarmerDashboard() {
                             <div className="flex flex-wrap gap-2">
                               {order.status === "Pending" && (
                                 <>
-                                  <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Accepted")} className="font-semibold text-green-700 disabled:opacity-50">Accept</button>
-                                  <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Rejected")} className="font-semibold text-red-700 disabled:opacity-50">Reject</button>
+                                  <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Accepted")} className="font-semibold text-white bg-green-700 ">Accept</button>
+                                  <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Rejected")} className="font-semibold text-white bg-red-700 ">Reject</button>
                                 </>
                               )}
-                              {order.status === "Accepted" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Preparing")} className="font-semibold text-green-700 disabled:opacity-50">Start Preparing</button>}
-                              {order.status === "Preparing" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Ready for Pickup")} className="font-semibold text-green-700 disabled:opacity-50">Goods Ready for Pickup</button>}
-                              {order.status === "Ready for Pickup" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => { setCompletionOrder(order); setCashReceivedConfirmed(false); }} className="font-semibold text-green-700 disabled:opacity-50">Confirm Product Sold</button>}
+                              {order.status === "Accepted" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Preparing")} className="font-semibold text-white bg-green-700  rounded ">Start Preparing</button>}
+                              {order.status === "Preparing" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => updateOrderStatus(order.id, "Ready for Pickup")} className="font-semibold  text-white bg-green-700 rounded ">Goods Ready for Pickup</button>}
+                              {order.status === "Ready for Pickup" && <button type="button" disabled={updatingOrderId === order.id} onClick={() => { setCompletionOrder(order); setCashReceivedConfirmed(false); }} className="font-semibold text-white bg-green-700  rounded ">Confirm Product Sold</button>}
                               {order.status === "Completed" && <span className="font-semibold text-green-700">Product Sold Successfully</span>}
                             </div>
                           </td>

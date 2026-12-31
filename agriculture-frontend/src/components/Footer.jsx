@@ -124,16 +124,13 @@ function Footer() {
 
       {/* Bottom Footer */}
       <div className="border-t border-green-800">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row justify-between items-center gap-3">
-          <p className="text-gray-400 text-sm text-center">
-            © 2026 Online Agriculture Store . All Rights Reserved.
-          </p>
-
-          <p className="text-gray-400 text-sm">
-            Growing Together, Growing Better 🌱
-          </p>
-        </div>
-      </div>
+  <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row justify-center items-center gap-3">
+    <p className="text-gray-400 text-sm text-center">
+      @ {new Date().getFullYear()} Online Agriculture Store. All Rights Reserved.   <br />
+      Growing Together, Growing Better 🌱
+    </p>
+  </div>
+</div>
     </footer>
   );
 }

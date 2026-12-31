@@ -50,7 +50,7 @@ function Navbar() {
     return (
       <nav
         aria-label="Farmer account controls"
-        className="dashboard-navbar relative z-30 flex h-16 items-center justify-between bg-green-500 px-4 text-white shadow-sm sm:px-8"
+        className="dashboard-navbar sticky top-0 z-30 flex h-16 items-center justify-between bg-green-500 px-4 text-white shadow-sm sm:px-8"
       >
         <Link to={navigation.home} className="inline-flex items-center gap-2 text-xl font-bold sm:text-2xl">
           <img src={logoSource} alt="" className="h-10 w-10 shrink-0 object-contain" />
@@ -70,7 +70,7 @@ function Navbar() {
     return (
       <nav
         aria-label="Customer account controls"
-        className="dashboard-navbar relative z-30 flex h-16 items-center justify-between bg-green-500 px-3 text-white shadow-sm sm:px-8"
+        className="dashboard-navbar sticky top-0 z-30 flex h-16 items-center justify-between bg-green-500 px-3 text-white shadow-sm sm:px-8"
       >
         <Link to={navigation.home} className="inline-flex items-center gap-2 text-base font-bold sm:text-2xl">
           <img src={logoSource} alt="" className="h-8 w-8 shrink-0 object-contain sm:h-10 sm:w-10" />
@@ -93,7 +93,7 @@ function Navbar() {
   }
 
   return (
-    <nav className={`${isDashboardRoute ? "dashboard-navbar" : ""} relative z-30 flex flex-wrap items-center justify-between gap-4 bg-green-500 px-5 py-4 text-white sm:px-8`}>
+    <nav className={`${isDashboardRoute ? "dashboard-navbar" : ""} sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 bg-green-500 px-5 py-4 text-white sm:px-8`}>
       <Link to={navigation.home} className="inline-flex items-center gap-2 text-xl font-bold sm:text-2xl">
         <img src={logoSource} alt="" className="h-10 w-10 shrink-0 object-contain" />
         Online Agriculture Store

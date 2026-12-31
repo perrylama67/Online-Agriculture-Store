@@ -94,7 +94,7 @@ function Contact() {
   return (
     <div>
       <section
-  className="relative mb-2 h-120 w-full flex items-center justify-center bg-cover bg-center"
+  className="relative mb-2 w-full h-screen flex items-center justify-center bg-cover bg-center"
   style={{ backgroundImage: `url(${heroImage})` }}
 >
   {/* Dark overlay */}

@@ -46,7 +46,7 @@ function About() {
   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
 
     {/* Left side image */}
-    <div className="w-full h-80 overflow-hidden rounded-lg">
+    <div className="w-full h-120 overflow-hidden rounded-lg">
       <img
         src={story}
         alt="Our AgriStore Story"
@@ -86,13 +86,12 @@ function About() {
     <div className="text-lg text-left leading-relaxed">
       <h2 className=" mt-6 mb-2 text-2xl font-bold ">Our Mission </h2>
       <p>
-       Our mission is to connect farmers and consumers through a convenient and accessible online platform,
-        reduce unnecessary intermediaries in the agricultural supply chain, promote fresh and locally grown
-       products, and support the growth of local farming communities
+       Our mission is to bring farmers and consumers closer together through a simple, reliable, and convenient online agricultural platform. We aim to empower local farmers by providing them with better opportunities to showcase and sell their fresh, locally grown products while helping customers access healthy, high-quality agricultural goods directly from their source.
+      By reducing unnecessary intermediaries, promoting fair opportunities, and encouraging sustainable farming practices, we strive to create a stronger connection between rural farming communities and modern consumers. We believe every farmer deserves recognition for their hard work and every customer deserves fresh, natural, and affordable products.
       </p>
     </div>
   {/* right side */}
-   <div className="w-full h-80 overflow-hidden rounded-lg">
+   <div className="w-full h-full overflow-hidden rounded-lg">
       <img
         src={mission}
         alt="Our AgriStore Story"
@@ -107,11 +106,11 @@ function About() {
   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
 
     {/* Left side image */}
-    <div className="w-full h-80 overflow-hidden rounded-lg">
+    <div className="w-full h-full overflow-hidden rounded-lg">
       <img
         src={vission}
         alt="Our AgriStore Story"
-        className="w-full h-full object-cover rounded-lg"
+        className="w-full h-100 object-cover rounded-lg"
       />
     </div>
 
