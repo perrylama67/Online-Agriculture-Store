@@ -132,6 +132,18 @@ router.post("/register", parseProfilePicture, async (req, res) => {
             });
         }
 
+        // Check whether phone number is already registered
+const [existingPhone] = await db.promise().execute(
+  "SELECT id FROM users WHERE phone = ?",
+  [cleanPhone]
+);
+
+if (existingPhone.length > 0) {
+  return res.status(409).json({
+    message: "This phone number is already registered. Please enter another number."
+  });
+}
+
         const hashedPassword = await bcrypt.hash(password, 10);
 
         if (req.file) {

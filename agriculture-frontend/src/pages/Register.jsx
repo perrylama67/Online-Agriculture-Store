@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { API_BASE_URL } from "../api.js";
@@ -26,6 +25,8 @@ function Register() {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [profilePicture, setProfilePicture] = useState(null);
   const [profilePicturePreview, setProfilePicturePreview] = useState("");
   const profilePictureInput = useRef(null);
@@ -112,21 +113,19 @@ function Register() {
     // Email validation
     if (!formData.email.trim()) {
       newErrors.email = "Email is required";
-    } else if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())
-    ) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       newErrors.email = "Enter a valid email address";
     }
 
     // Phone validation
-    const phone = formData.phone.replace(/[\s-]/g, "");
+   const phone = formData.phone.replace(/[\s-]/g, "");
 
-    if (!phone) {
-      newErrors.phone = "Phone number is required";
-    } else if (!/^(?:\+977)?9\d{9}$/.test(phone)) {
-      newErrors.phone = "Enter a valid 10-digit Nepal mobile number";
-    }
-
+if (!phone) {
+  newErrors.phone = "Phone number is required";
+} else if (!/^(98|97|96)\d{8}$/.test(phone)) {
+  newErrors.phone = "Number must be 10 digits and start with 98, 97, or 96";
+}
+   //province
     if (!formData.province) {
       newErrors.province = "Please select a province";
     }
@@ -143,10 +142,7 @@ function Register() {
     // Age validation
     if (!formData.age) {
       newErrors.age = "Age is required";
-    } else if (
-      Number(formData.age) < 13 ||
-      Number(formData.age) > 120
-    ) {
+    } else if (Number(formData.age) < 13 || Number(formData.age) > 120) {
       newErrors.age = "Age must be between 13 and 120";
     }
 
@@ -157,7 +153,7 @@ function Register() {
       newErrors.password = "Password must be at least 8 characters";
     } else if (
       !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(
-        formData.password
+        formData.password,
       )
     ) {
       newErrors.password =
@@ -237,21 +233,22 @@ function Register() {
       // Check backend response
       if (!response.ok) {
         throw new Error(
-          data.message || "Registration failed. Please try again."
+          data.message || "Registration failed. Please try again.",
         );
       }
 
       navigate("/login", {
         state: {
           registrationSuccess:
-            data.message || "Registration completed successfully. Please log in.",
+            data.message ||
+            "Registration completed successfully. Please log in.",
         },
       });
     } catch (error) {
       setServerError(
         error.message === "Failed to fetch"
           ? "Cannot connect to the backend. Please check whether your server is running."
-          : error.message
+          : error.message,
       );
     } finally {
       setLoading(false);
@@ -266,9 +263,8 @@ function Register() {
   const errorStyle = "mt-1 text-sm text-red-600";
 
   return (
-    <div className="min-h-screen bg-green-50 px-4 py-10">
-      <div className="mx-auto max-w-3xl rounded-2xl bg-white p-6 shadow-xl sm:p-10">
-
+    <div className="min-h-screen bg-blue-200 px-4 py-10">
+      <div className="mx-100 max-w-4xl rounded-2xl bg-white p-6  sm:p-10">
         {/* Heading */}
         <div className="mb-8 text-center">
           <h1 className="text-3xl font-bold text-green-800">
@@ -284,7 +280,6 @@ function Register() {
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
-
           {/* Profile Picture */}
           <div className="mb-7 rounded-2xl border border-green-100 bg-green-50 p-5 sm:flex sm:items-center sm:gap-6">
             <ProfileAvatar
@@ -329,9 +324,7 @@ function Register() {
 
           {/* Name */}
           <div className="mb-5">
-            <label className={labelStyle}>
-              Full Name *
-            </label>
+            <label className={labelStyle}>Full Name *</label>
 
             <input
               type="text"
@@ -342,18 +335,13 @@ function Register() {
               className={inputStyle}
             />
 
-            {errors.name && (
-              <p className={errorStyle}>{errors.name}</p>
-            )}
+            {errors.name && <p className={errorStyle}>{errors.name}</p>}
           </div>
 
           {/* Email and Phone */}
           <div className="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
-
             <div>
-              <label className={labelStyle}>
-                Email Address *
-              </label>
+              <label className={labelStyle}>Email Address *</label>
 
               <input
                 type="email"
@@ -364,15 +352,11 @@ function Register() {
                 className={inputStyle}
               />
 
-              {errors.email && (
-                <p className={errorStyle}>{errors.email}</p>
-              )}
+              {errors.email && <p className={errorStyle}>{errors.email}</p>}
             </div>
 
             <div>
-              <label className={labelStyle}>
-                Phone Number *
-              </label>
+              <label className={labelStyle}>Phone Number *</label>
 
               <input
                 type="tel"
@@ -383,9 +367,7 @@ function Register() {
                 className={inputStyle}
               />
 
-              {errors.phone && (
-                <p className={errorStyle}>{errors.phone}</p>
-              )}
+              {errors.phone && <p className={errorStyle}>{errors.phone}</p>}
             </div>
           </div>
 
@@ -410,11 +392,8 @@ function Register() {
 
           {/* Age and Gender */}
           <div className="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
-
             <div>
-              <label className={labelStyle}>
-                Age *
-              </label>
+              <label className={labelStyle}>Age *</label>
 
               <input
                 type="number"
@@ -427,15 +406,11 @@ function Register() {
                 className={inputStyle}
               />
 
-              {errors.age && (
-                <p className={errorStyle}>{errors.age}</p>
-              )}
+              {errors.age && <p className={errorStyle}>{errors.age}</p>}
             </div>
 
             <div>
-              <label className={labelStyle}>
-                Gender *
-              </label>
+              <label className={labelStyle}>Gender *</label>
 
               <select
                 name="gender"
@@ -447,20 +422,15 @@ function Register() {
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
-  
               </select>
 
-              {errors.gender && (
-                <p className={errorStyle}>{errors.gender}</p>
-              )}
+              {errors.gender && <p className={errorStyle}>{errors.gender}</p>}
             </div>
           </div>
 
           {/* Role */}
           <div className="mb-5">
-            <label className={labelStyle}>
-              Register As *
-            </label>
+            <label className={labelStyle}>Register As *</label>
 
             <select
               name="role"
@@ -473,61 +443,72 @@ function Register() {
               <option value="CUSTOMER">Customer</option>
             </select>
 
-            {errors.role && (
-              <p className={errorStyle}>{errors.role}</p>
-            )}
+            {errors.role && <p className={errorStyle}>{errors.role}</p>}
 
             <p className="mt-2 text-sm text-gray-500">
-              Choose Farmer to sell agricultural products, or Customer to purchase them.
+              Choose Farmer to sell agricultural products, or Customer to
+              purchase them.
             </p>
           </div>
 
           {/* Password */}
-          <div className="mb-5">
-            <label className={labelStyle}>
-              Password *
-            </label>
+<div className="mb-5">
+  <label className={labelStyle}>Password *</label>
 
-            <input
-              type="password"
-              name="password"
-              value={formData.password}
-              onChange={handleChange}
-              placeholder="Create a strong password"
-              className={inputStyle}
-            />
+  <div className="relative">
+    <input
+      type={showPassword ? "text" : "password"}
+      name="password"
+      value={formData.password}
+      onChange={handleChange}
+      placeholder="Create a strong password"
+      className={`${inputStyle} pr-12`}
+    />
 
-            <p className="mt-2 text-xs text-gray-500">
-              Minimum 8 characters with uppercase, lowercase,
-              number and special character.
-            </p>
+    <button
+      type="button"
+      onClick={() => setShowPassword(!showPassword)}
+      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-green-700"
+    >
+      {showPassword ? "🙈" : "👁️"}
+    </button>
+  </div>
 
-            {errors.password && (
-              <p className={errorStyle}>{errors.password}</p>
-            )}
-          </div>
+  <p className="mt-2 text-xs text-gray-500">
+    Minimum 8 characters with uppercase, lowercase, number and special
+    character.
+  </p>
+
+  {errors.password && <p className={errorStyle}>{errors.password}</p>}
+</div>
 
           {/* Confirm Password */}
           <div className="mb-5">
-            <label className={labelStyle}>
-              Confirm Password *
-            </label>
+  <label className={labelStyle}>Confirm Password *</label>
 
-            <input
-              type="password"
-              name="confirmPassword"
-              value={formData.confirmPassword}
-              onChange={handleChange}
-              placeholder="Enter your password again"
-              className={inputStyle}
-            />
+  <div className="relative">
+    <input
+      type={showConfirmPassword ? "text" : "password"}
+      name="confirmPassword"
+      value={formData.confirmPassword}
+      onChange={handleChange}
+      placeholder="Enter your password again"
+      className={`${inputStyle} pr-12`}
+    />
 
-            {errors.confirmPassword && (
-              <p className={errorStyle}>
-                {errors.confirmPassword}
-              </p>
-            )}
-          </div>
+    <button
+      type="button"
+      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+      className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-green-700"
+    >
+      {showConfirmPassword ? "🙈" : "👁️"}
+    </button>
+  </div>
+
+  {errors.confirmPassword && (
+    <p className={errorStyle}>{errors.confirmPassword}</p>
+  )}
+</div>
 
           {/* Terms and Conditions */}
           <div className="mb-6">
@@ -541,14 +522,11 @@ function Register() {
               />
 
               <span>
-                I agree to the Terms and Conditions and Privacy
-                Policy.
+                I agree to the Terms and Conditions and Privacy Policy.
               </span>
             </label>
 
-            {errors.terms && (
-              <p className={errorStyle}>{errors.terms}</p>
-            )}
+            {errors.terms && <p className={errorStyle}>{errors.terms}</p>}
           </div>
 
           {/* Backend Error Message */}
@@ -577,7 +555,6 @@ function Register() {
               Login Here
             </a>
           </p>
-
         </form>
       </div>
     </div>
